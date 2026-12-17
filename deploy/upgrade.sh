@@ -22,7 +22,7 @@ if [ -n "$REF" ]; then
   git checkout "$REF"
 elif git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "[upgrade] pulling latest"
-  git pull --ff-only || echo "[upgrade] WARNING: git pull failed; continuing with working tree"
+  git pull --ff-only || { echo "[upgrade] ERROR: git pull failed; aborting before build or migration." >&2; exit 1; }
 fi
 
 echo "[upgrade] building images"
