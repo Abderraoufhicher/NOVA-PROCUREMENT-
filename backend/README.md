@@ -95,7 +95,7 @@ archive` (+ `converted`, `cancelled`).
 - `POST /api/purchase-requests` (`submit:true` to submit immediately), `GET|PATCH|DELETE /api/purchase-requests/{id}`
 - `POST .../{id}/submit|approve|reject|archive|restore|cancel` — approve/reject: Approver/Admin/FullAccess, never own request (except Admin/FullAccess), assigned approver enforced; reject takes `reason`.
 - `POST .../{id}/assign-purchaser` `{purchaser_id}` (role must be Purchaser/Admin/FullAccess), `POST .../{id}/assign-approver`
-- `POST .../{id}/items`, `DELETE .../{id}/items/{index}` (totals recomputed)
+- `GET|POST .../{id}/items`, `DELETE .../{id}/items/{index}` (totals recomputed)
 - `GET .../{id}/history`, `GET|POST .../{id}/messages`, `GET|POST .../{id}/documents`
 - `POST .../{id}/convert-to-po` (alias `convert-to-order`) `{supplier_id?,warehouse_id?,status?}` and `POST .../{id}/convert-to-tender` — approved only, once only (409 on repeat), Purchaser/Admin/FullAccess; request becomes `converted` with `converted_purchase_order_id`/`converted_tender_id`.
 
@@ -146,10 +146,13 @@ Response: `{target,resource,created,skipped,errors:[{row,error}],created_ids}`.
 `POST /api/documents/upload` (multipart; extension allowlist, size limit,
 SHA-256 stored; optional `purchase_request_id/purchase_order_id/partner_id/
 contract_id`), `GET /api/documents/{id}/download` (tenant-scoped,
-integrity-checked). Notifications are records; `POST
-/api/notifications/{id}/send` uses the SMTP adapter — unconfigured SMTP
-reports `email_sent:false, email_status:"unconfigured"`; nothing is
-claimed sent.
+integrity-checked). Notifications are records; `POST /api/notifications/mark-all-read` marks
+the caller's notifications read (non-admin users only affect records
+assigned to or created by themselves). `POST /api/notifications/{id}/send`
+uses the SMTP adapter — unconfigured SMTP reports
+`email_sent:false, email_status:"unconfigured"`; nothing is claimed sent.
+Local JWT logout is client-side (token removal); SSO token revocation uses
+`POST /api/auth/sso/logout` when an Identity refresh token is available.
 
 
 ## Production schema and data safety
