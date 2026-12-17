@@ -64,6 +64,19 @@ def upgrade():
         op.create_index("ix_company_development_audits_company_id", "company_development_audits", ["company_id"])
         op.create_index("ix_company_development_audits_request_id", "company_development_audits", ["request_id"])
 
+    if "company_custom_records" not in tables:
+        op.create_table(
+            "company_custom_records",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("company_id", sa.Integer(), sa.ForeignKey("companies.id", ondelete="CASCADE"), nullable=False),
+            sa.Column("module_key", sa.String(40), nullable=False),
+            sa.Column("created_by", sa.Integer(), sa.ForeignKey("users.id"), nullable=False),
+            sa.Column("data", sa.JSON(), nullable=False),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False))
+        op.create_index("ix_company_custom_records_company_id", "company_custom_records", ["company_id"])
+        op.create_index("ix_company_custom_records_module_key", "company_custom_records", ["module_key"])
+
 def downgrade():
     # Keep owner identity and customer development history.
     pass

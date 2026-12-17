@@ -1,10 +1,11 @@
 """Tenant-isolated NOVA Developer workflow with mandatory company-owner approval."""
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
+from math import isfinite
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from .db import get_db
-from .developer_models import CompanyDevelopmentRequest, CompanyUIConfig, CompanyDevelopmentAudit
+from .developer_models import CompanyDevelopmentRequest, CompanyUIConfig, CompanyDevelopmentAudit, CompanyCustomRecord
 from .main import current_user, require_company, get_company, check_license_write
 
 router = APIRouter(prefix="/api/developer", tags=["NOVA Developer"])
@@ -179,3 +180,96 @@ def list_audits(user=Depends(require_company), db: Session = Depends(get_db)):
     return {"items": [{"id": r.id, "request_id": r.request_id, "actor_id": r.actor_id,
                        "action": r.action, "details": r.details,
                        "created_at": r.created_at.isoformat() if r.created_at else None} for r in rows]}
+
+def _active_module(db, company_id, module_key):
+    config = db.query(CompanyUIConfig).filter(CompanyUIConfig.company_id == company_id).first()
+    if not config:
+        raise HTTPException(404, "Published company module not found")
+    for module in (config.config or {}).get("modules", []):
+        if module.get("key") == module_key:
+            return module
+    raise HTTPException(404, "Published company module not found")
+
+
+def _validate_record_data(module, raw):
+    if not isinstance(raw, dict):
+        raise HTTPException(422, "Record data must be an object")
+    fields = {field["key"]: field for field in module["fields"]}
+    if set(raw) - set(fields):
+        raise HTTPException(422, "Record contains fields not defined by the published module")
+    clean = {}
+    for key, field in fields.items():
+        value = raw.get(key)
+        if value in (None, ""):
+            if field.get("required"):
+                raise HTTPException(422, f"{field['label']} is required")
+            if value is not None:
+                clean[key] = ""
+            continue
+        kind = field["type"]
+        if kind == "text":
+            if not isinstance(value, str) or len(value) > 5000:
+                raise HTTPException(422, f"{field['label']} must be text up to 5000 characters")
+        elif kind == "number":
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+                raise HTTPException(422, f"{field['label']} must be a finite number")
+        elif kind == "date":
+            if not isinstance(value, str):
+                raise HTTPException(422, f"{field['label']} must be an ISO date")
+            try:
+                date.fromisoformat(value)
+            except ValueError:
+                raise HTTPException(422, f"{field['label']} must be an ISO date")
+        elif kind == "boolean":
+            if not isinstance(value, bool):
+                raise HTTPException(422, f"{field['label']} must be boolean")
+        elif kind == "select":
+            if value not in field.get("options", []):
+                raise HTTPException(422, f"{field['label']} has an invalid option")
+        clean[key] = value
+    return clean
+
+
+@router.get("/modules/{module_key}/records")
+def list_custom_module_records(module_key: str, user=Depends(require_company), db: Session = Depends(get_db)):
+    module = _active_module(db, user.company_id, module_key)
+    rows = db.query(CompanyCustomRecord).filter(
+        CompanyCustomRecord.company_id == user.company_id,
+        CompanyCustomRecord.module_key == module_key,
+    ).order_by(CompanyCustomRecord.created_at.desc()).limit(500).all()
+    return {"module": module, "items": [{"id": row.id, "data": row.data,
+            "created_by": row.created_by, "created_at": row.created_at.isoformat()} for row in rows]}
+
+
+@router.post("/modules/{module_key}/records", status_code=201)
+def create_custom_module_record(module_key: str, payload: dict, user=Depends(require_company), db: Session = Depends(get_db)):
+    check_license_write(db, user)
+    if user.role == "auditor":
+        raise HTTPException(403, "Auditors have read-only access")
+    module = _active_module(db, user.company_id, module_key)
+    data = _validate_record_data(module, payload.get("data", {}))
+    row = CompanyCustomRecord(company_id=user.company_id, module_key=module_key,
+                              created_by=user.id, data=data)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "module_key": module_key, "data": row.data,
+            "created_by": row.created_by, "created_at": row.created_at.isoformat()}
+
+
+@router.delete("/modules/{module_key}/records/{record_id}")
+def delete_custom_module_record(module_key: str, record_id: int, user=Depends(require_company), db: Session = Depends(get_db)):
+    check_license_write(db, user)
+    if user.role == "auditor":
+        raise HTTPException(403, "Auditors have read-only access")
+    _active_module(db, user.company_id, module_key)
+    row = db.query(CompanyCustomRecord).filter(
+        CompanyCustomRecord.id == record_id,
+        CompanyCustomRecord.company_id == user.company_id,
+        CompanyCustomRecord.module_key == module_key,
+    ).first()
+    if not row:
+        raise HTTPException(404, "Custom module record not found")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "id": record_id}

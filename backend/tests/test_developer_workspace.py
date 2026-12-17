@@ -61,3 +61,20 @@ def test_owner_can_reject_and_rejected_change_never_activates(client):
     assert rejected.status_code == 200
     assert rejected.json()["status"] == "rejected"
     assert client.get("/api/developer/ui-config", headers=auth(a["token"])).json()["version"] == 0
+
+def test_published_custom_module_records_are_tenant_scoped_and_schema_validated(client):
+    a, b = register(client), register(client)
+    created = client.post("/api/developer/requests", headers=auth(a["token"]), json={
+        "title": "Publish a custom module", "request_text": "Add a private asset register for our company.",
+        "proposal": proposal()})
+    assert created.status_code == 201, created.text
+    request_id = created.json()["id"]
+    assert client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(a["token"]), json={}).status_code == 200
+    saved = client.post("/api/developer/modules/asset_register/records", headers=auth(a["token"]),
+                        json={"data": {"asset_name": "Excavator", "purchase_date": "2026-12-01"}})
+    assert saved.status_code == 201, saved.text
+    assert client.get("/api/developer/modules/asset_register/records", headers=auth(a["token"])).json()["items"][0]["data"]["asset_name"] == "Excavator"
+    assert client.get("/api/developer/modules/asset_register/records", headers=auth(b["token"])).status_code == 404
+    bad = client.post("/api/developer/modules/asset_register/records", headers=auth(a["token"]),
+                      json={"data": {"asset_name": 12}})
+    assert bad.status_code == 422

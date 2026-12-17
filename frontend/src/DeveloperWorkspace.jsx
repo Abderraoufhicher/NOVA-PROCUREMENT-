@@ -17,6 +17,51 @@ const starter = {
   theme: { accent: '#4f46e5', logo_text: '' }
 };
 
+
+function CustomModulePanel({ module }) {
+  const [rows, setRows] = useState([]);
+  const [values, setValues] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(() => api.get(`/developer/modules/${module.key}/records`)
+    .then(result => setRows(result.items || [])), [module.key]);
+  useEffect(() => { refresh().catch(e => setError(e.message || 'Could not load records')); }, [refresh]);
+  const save = async (event) => {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      await api.post(`/developer/modules/${module.key}/records`, { data: values });
+      setValues({}); await refresh();
+    } catch (e) { setError(e.message || 'Could not save record'); }
+    finally { setBusy(false); }
+  };
+  const remove = async (id) => {
+    setBusy(true); setError('');
+    try { await api.del(`/developer/modules/${module.key}/records/${id}`); await refresh(); }
+    catch (e) { setError(e.message || 'Could not delete record'); }
+    finally { setBusy(false); }
+  };
+  return <article className="developer-module">
+    <h4>{module.name}</h4><p className="muted">{module.description}</p>
+    <form onSubmit={save} className="form-grid">
+      {module.fields.map(field => <label key={field.key}>{field.label}{field.type === 'select'
+        ? <select required={field.required} value={values[field.key] ?? ''} onChange={e => setValues(v => ({...v,[field.key]:e.target.value}))}>
+            <option value="">Select…</option>{(field.options || []).map(option => <option key={option}>{option}</option>)}
+          </select>
+        : field.type === 'boolean'
+          ? <input type="checkbox" checked={Boolean(values[field.key])} onChange={e => setValues(v => ({...v,[field.key]:e.target.checked}))} />
+          : <input required={field.required} type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+              value={values[field.key] ?? ''} onChange={e => setValues(v => ({...v,[field.key]:field.type === 'number' ? Number(e.target.value) : e.target.value}))} />}</label>)}
+      <button className="btn btn-primary" disabled={busy}>Save record</button>
+    </form>
+    {error && <p className="text-bad">{error}</p>}
+    <h5>Records ({rows.length})</h5>
+    {rows.map(row => <div className="row-between" key={row.id}>
+      <span>{module.fields.map(f => `${f.label}: ${String(row.data[f.key] ?? '')}`).join(' · ')}</span>
+      <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => remove(row.id)}>Delete</button>
+    </div>)}
+  </article>;
+}
+
 export default function DeveloperWorkspace() {
   const [items, setItems] = useState([]);
   const [config, setConfig] = useState(null);
@@ -91,10 +136,8 @@ export default function DeveloperWorkspace() {
           <ul>{config.config.navigation.filter(x => x.visible).sort((a,b) => a.order-b.order).map(x =>
             <li key={x.view}>{x.label} <small className="muted">({x.view})</small></li>)}</ul>}
         {(config?.config?.modules || []).length > 0 &&
-          <div><h4>Company modules</h4>{config.config.modules.map(m =>
-            <article key={m.key} className="developer-module"><strong>{m.name}</strong>
-              <p className="muted">{m.description}</p>
-              <small>{m.fields.map(f => f.label).join(' · ')}</small></article>)}</div>}
+          <div><h4>Published company modules</h4>{config.config.modules.map(m =>
+            <CustomModulePanel key={m.key} module={m} />)}</div>}
         {!config?.version && <p className="muted">No custom interface changes have been published.</p>}
       </div>
       <div className="card">
