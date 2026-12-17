@@ -767,6 +767,14 @@ def update_user(uid: int, payload: dict, user=Depends(require_company), db: Sess
         raise HTTPException(403, "Only Admin can update users")
     u = db.query(User).filter(User.id == uid, User.company_id == user.company_id).first()
     if not u: raise HTTPException(404, "user not found")
+    company = get_company(db, user)
+    if u.id == company.owner_user_id:
+        if user.id != company.owner_user_id:
+            raise HTTPException(403, "Only the company owner can manage the owner account")
+        if "role" in payload and normalize_role(payload["role"]) != "admin":
+            raise HTTPException(403, "The company owner account must retain Admin access")
+        if "status" in payload and payload["status"] != "active":
+            raise HTTPException(403, "The company owner account cannot be disabled")
     if "role" in payload:
         role = normalize_role(payload["role"])
         if not role: raise HTTPException(422, "Invalid role")
@@ -783,6 +791,8 @@ def delete_user(uid: int, user=Depends(require_company), db: Session = Depends(g
         raise HTTPException(403, "Only Admin can delete users")
     u = db.query(User).filter(User.id == uid, User.company_id == user.company_id).first()
     if not u: raise HTTPException(404, "user not found")
+    if u.id == get_company(db, user).owner_user_id:
+        raise HTTPException(403, "The company owner account cannot be deleted")
     if u.id == user.id: raise HTTPException(422, "Cannot delete yourself")
     audit(db, user, "delete", "users", u.id); db.delete(u); db.commit()
     return {"deleted": True, "id": uid}
