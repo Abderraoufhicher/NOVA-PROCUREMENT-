@@ -24,7 +24,7 @@ IDENTITY_CLIENT_ID=nova-procurement
 IDENTITY_AUDIENCE=nova-procurement
 IDENTITY_CLIENT_SECRET=
 IDENTITY_REDIRECT_URIS=https://$DOMAIN/#/auth/sso/callback
-LICENSE_SIGNING_SECRET=
+LICENSE_SIGNING_SECRET=$(gen)
 ENV
   chmod 600 .env
   echo "[install] .env written (chmod 600). Back it up somewhere safe and private."
