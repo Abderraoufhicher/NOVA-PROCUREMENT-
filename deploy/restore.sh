@@ -14,7 +14,7 @@ esac
 
 if [ -f "$FILE.sha256" ]; then
   echo "[restore] verifying database checksum"
-  sha256sum -c "$FILE.sha256"
+  (cd "$(dirname "$FILE")" && sha256sum -c "$(basename "$FILE").sha256")
 else
   echo "[restore] WARNING: no database checksum sidecar; integrity is not independently verified." >&2
 fi
@@ -29,7 +29,7 @@ if [ "$RESTORE_UPLOADS" = "1" ]; then
   [ -f "$UPLOADS" ] || { echo "Matching uploads archive not found: $UPLOADS (set RESTORE_UPLOADS=0 only for an intentional database-only restore)" >&2; exit 1; }
   if [ -f "$UPLOADS.sha256" ]; then
     echo "[restore] verifying uploads checksum"
-    sha256sum -c "$UPLOADS.sha256"
+    (cd "$(dirname "$UPLOADS")" && sha256sum -c "$(basename "$UPLOADS").sha256")
   else
     echo "[restore] WARNING: no uploads checksum sidecar; integrity is not independently verified." >&2
   fi
@@ -63,15 +63,14 @@ gunzip -c "$FILE" | docker compose exec -T db psql -U "$USER_NAME" -d "$DB" -v O
 
 if [ "$RESTORE_UPLOADS" = "1" ]; then
   echo "[restore] replacing uploads volume contents"
-  docker compose run --rm -T --no-deps \
-    -v "$(cd "$(dirname "$UPLOADS")" && pwd):/backup:ro" \
-    --entrypoint sh backend -c \
-    "find /app/uploads -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xzf '/backup/$(basename "$UPLOADS")' -C /app/uploads --no-same-owner ${STRIP_COMPONENTS:+}"
   if [ "$STRIP_COMPONENTS" = "1" ]; then
-    # Legacy archives contain a leading uploads/ directory; extract with one component stripped.
     docker compose run --rm -T --no-deps \
       -v "$(cd "$(dirname "$UPLOADS")" && pwd):/backup:ro" \
       --entrypoint sh backend -c "find /app/uploads -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xzf '/backup/$(basename "$UPLOADS")' -C /app/uploads --no-same-owner --strip-components=1"
+  else
+    docker compose run --rm -T --no-deps \
+      -v "$(cd "$(dirname "$UPLOADS")" && pwd):/backup:ro" \
+      --entrypoint sh backend -c "find /app/uploads -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xzf '/backup/$(basename "$UPLOADS")' -C /app/uploads --no-same-owner"
   fi
 fi
 
