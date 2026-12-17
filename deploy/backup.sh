@@ -49,14 +49,14 @@ fi
 echo "[backup] dumping database '$DB'"
 docker compose exec -T db pg_dump -U "$USER_NAME" -d "$DB" --clean --if-exists | gzip -9 > "$DB_TMP"
 gzip -t "$DB_TMP"
-(cd "$BACKUP_PATH" && sha256sum "$(basename "$DB_TMP")" > "$(basename "$DB_SUM_TMP")")
+(cd "$BACKUP_PATH" && sha256sum "$(basename "$DB_TMP")" | awk -v name="$(basename "$OUT")" '{print $1 "  " name}' > "$(basename "$DB_SUM_TMP")")
 
 echo "[backup] archiving uploads volume"
 docker compose run --rm -T --no-deps \
   -v "$BACKUP_PATH:/backup" \
   --entrypoint sh backend -c "tar -czf '/backup/$(basename "$UPLOADS_TMP")' -C /app/uploads ."
 tar -tzf "$UPLOADS_TMP" >/dev/null
-(cd "$BACKUP_PATH" && sha256sum "$(basename "$UPLOADS_TMP")" > "$(basename "$UPLOADS_SUM_TMP")")
+(cd "$BACKUP_PATH" && sha256sum "$(basename "$UPLOADS_TMP")" | awk -v name="$(basename "$UPLOADS")" '{print $1 "  " name}' > "$(basename "$UPLOADS_SUM_TMP")")
 
 # Publish only after both payloads and their checksums have passed validation.
 mv "$DB_TMP" "$OUT"
