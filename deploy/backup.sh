@@ -33,7 +33,10 @@ cleanup() {
     rm -f "$OUT" "$UPLOADS" "$OUT.sha256" "$UPLOADS.sha256"
   fi
   if [ -n "$BACKEND_WAS_RUNNING" ]; then
-    docker compose start backend >/dev/null || echo "[backup] WARNING: failed to restart backend" >&2
+    if ! docker compose start backend >/dev/null; then
+      echo "[backup] ERROR: failed to restart backend after backup" >&2
+      status=1
+    fi
   fi
   exit "$status"
 }
