@@ -17,3 +17,21 @@ test('frontend role catalogue matches backend canonical roles', () => {
   assert.equal(can({ role: 'auditor' }, 'purchase_orders.create'), false);
   assert.equal(can({ role: 'unknown' }, 'settings.write'), false);
 });
+
+
+test('domain actions target backend workflow routes instead of invented endpoints', () => {
+  assert.equal(actionEndpointFor('purchase_requests', 12, 'submit_request'),
+    '/purchase-requests/12/submit');
+  assert.equal(actionEndpointFor('purchase_requests', 12, 'archive_request'),
+    '/purchase-requests/12/archive');
+  assert.equal(actionEndpointFor('purchase_orders', 7, 'send_order'),
+    '/purchase-orders/7/activate');
+  assert.equal(actionEndpointFor('purchase_orders', 7, 'cancel_order'),
+    '/purchase-orders/7/cancel');
+  assert.equal(actionEndpointFor('purchase_orders', 7, 'archive_order'),
+    '/purchase-orders/7/archive');
+  assert.equal(actionEndpointFor('ap_invoices', 4, 'pay_invoice'),
+    '/accounts-payable/invoices/4/pay');
+  assert.equal(actionEndpointFor('tasks', 3, 'complete_task'),
+    '/tasks/3/complete-task');
+});
