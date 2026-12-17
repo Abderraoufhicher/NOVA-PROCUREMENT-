@@ -168,12 +168,12 @@ function LanguageSelector() {
     </label>
   );
 }
-function Logo({ onClick }) {
+function Logo({ onClick, label }) {
   const { t } = useCtx();
   return (
     <button type="button" className="logo" onClick={onClick}>
       <span className="logo-mark" aria-hidden="true">N</span>
-      <span className="logo-text">{t('brand')}</span>
+      <span className="logo-text">{label || t('brand')}</span>
     </button>
   );
 }
@@ -1899,7 +1899,7 @@ function AppShell({ view }) {
   return (
     <div className="shell" style={uiConfig?.theme?.accent ? { '--indigo': uiConfig.theme.accent } : undefined}>
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
-        <Logo onClick={() => navigate('/app/dashboard')} />
+        <Logo onClick={() => navigate('/app/dashboard')} label={uiConfig?.theme?.logo_text} />
         {company?.name && <p className="workspace-name">{company.name}</p>}
         <nav aria-label={t('menu')}>
           {NAV_GROUPS.map(([group, views]) => {
