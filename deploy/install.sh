@@ -32,6 +32,14 @@ else
   echo "[install] .env already exists; leaving it untouched"
 fi
 
+# Upgrade older .env files that predate the mandatory license-signing secret.
+if ! grep -q '^LICENSE_SIGNING_SECRET=.' .env; then
+  sed -i '/^LICENSE_SIGNING_SECRET=/d' .env
+  echo "LICENSE_SIGNING_SECRET=$(openssl rand -hex 32)" >> .env
+  chmod 600 .env
+  echo "[install] generated missing LICENSE_SIGNING_SECRET without changing existing credentials"
+fi
+
 echo "[install] building images"
 docker compose build
 echo "[install] starting database and applying migrations"
