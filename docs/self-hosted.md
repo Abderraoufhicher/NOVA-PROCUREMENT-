@@ -15,8 +15,7 @@ frontend (static SPA) and backend (FastAPI, `/api/*`) → PostgreSQL 16
 Operations: `deploy/backup.sh` (pg_dump + uploads, checksums, retention —
 copy backups off-server and encrypt), `deploy/restore.sh`,
 `deploy/upgrade.sh [ref]` (backup → build → migrate → health check),
-`deploy/rollback.sh`. Set strong `POSTGRES_PASSWORD`, `JWT_SECRET` and
-`LICENSE_SIGNING_SECRET` in `.env`; never commit `.env`. Optional:
+`deploy/rollback.sh`. The installer generates `POSTGRES_PASSWORD`, `JWT_SECRET` and `LICENSE_SIGNING_SECRET` in `.env`; it also fills a missing legacy license secret without changing existing credentials. Never commit `.env`. Schema migrations run before the backend starts; never use `create_all()` against a live tenant database. Optional:
 NOVA Identity SSO (`IDENTITY_*`) and SMTP (`SMTP_*`) — see
 identity-integration.md and integrations.md. License expiry never locks
 data (see data-ownership.md).
