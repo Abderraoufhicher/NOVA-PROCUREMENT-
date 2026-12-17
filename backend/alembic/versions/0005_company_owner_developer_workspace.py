@@ -3,7 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy import inspect
 
-revision = "0005_company_owner_developer_workspace"
+revision = "0005_company_dev_workspace"
 down_revision = "0004_user_profile_fields"
 branch_labels = None
 depends_on = None
