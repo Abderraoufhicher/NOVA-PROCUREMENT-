@@ -91,22 +91,21 @@ export default function DeveloperWorkspace() {
       const proposal = JSON.parse(manifest);
       await api.post('/developer/requests', { title, request_text: description, proposal });
       setTitle(''); setDescription('');
-      setMessage('Submitted for company-owner approval. Nothing changes until approval.');
+      setMessage('Submitted for analysis. Nothing changes until owner approval, sandbox tests and publication.');
       await refresh();
     } catch (e) {
       setError(e instanceof SyntaxError ? 'The proposal must be valid JSON.' : (e.message || 'Submission failed'));
     } finally { setBusy(false); }
   };
 
-  const decide = async (id, decision) => {
-    if (!owner) return;
+  const act = async (id, action) => {
     setBusy(true); setError(''); setMessage('');
+    const endpoints = { analyze: 'analyze', approve: 'approve', build: 'build-sandbox', test: 'test-sandbox', publish: 'publish-sandbox', reject: 'reject' };
     try {
-      if (decision === 'approve') await api.post(`/developer/requests/${id}/approve`, {});
-      else await api.post(`/developer/requests/${id}/reject`, { note: 'Rejected by company owner' });
-      setMessage(decision === 'approve' ? 'Approved and published for this company only.' : 'Request rejected; active interface unchanged.');
+      const result = await api.post('/developer/requests/' + id + '/' + endpoints[action], action === 'reject' ? { note: 'Rejected by company owner' } : {});
+      setMessage(action === 'publish' ? 'Sandbox tests passed; changes published for this company only.' : action === 'reject' ? 'Request rejected; active interface unchanged.' : action === 'approve' ? 'Owner approved the request for sandbox only; production remains unchanged.' : action === 'test' ? (result.test_report?.passed ? 'Sandbox tests passed.' : 'Sandbox tests failed; publication is blocked.') : action === 'build' ? 'Isolated company sandbox created.' : 'Development analysis completed.');
       await refresh();
-    } catch (e) { setError(e.message || 'Decision failed'); }
+    } catch (e) { setError(e.message || 'Development action failed'); }
     finally { setBusy(false); }
   };
 
@@ -114,14 +113,14 @@ export default function DeveloperWorkspace() {
     <section className="developer-workspace">
       <header className="screen-head">
         <div><h2>Company Developer Workspace</h2>
-          <p className="muted">Company-scoped customization. Every interface change waits for the company owner.</p></div>
+          <p className="muted">Company-scoped customization. Every change is analyzed, owner-approved, sandbox-built, tested, then published by the company owner.</p></div>
         <span className="badge">{owner ? 'Company owner' : 'Member access'}</span>
       </header>
       {message && <p className="text-good" role="status">{message}</p>}
       {error && <p className="text-bad" role="alert">{error}</p>}
       <div className="card">
         <h3>Propose a company-specific change</h3>
-        <p className="muted">Describe the change and provide a declarative JSON manifest. The proposal stays inactive until the owner approves it.</p>
+        <p className="muted">Describe the change and provide a declarative JSON manifest. The proposal stays inactive until the owner approves it, sandbox checks pass, and the owner publishes it.</p>
         <form onSubmit={submit} className="form-grid">
           <label>Change title<input required maxLength="180" value={title} onChange={e => setTitle(e.target.value)} /></label>
           <label>What should change?<textarea required minLength="10" maxLength="12000" rows="3" value={description} onChange={e => setDescription(e.target.value)} /></label>
@@ -148,11 +147,16 @@ export default function DeveloperWorkspace() {
             <p>{item.request_text}</p>
             <details><summary>Review proposed manifest</summary><pre>{JSON.stringify(item.proposal, null, 2)}</pre></details>
             {item.review_note && <p className="muted">{item.review_note}</p>}
-            {owner && item.status === 'pending_owner_approval' &&
-              <div className="actions">
-                <button className="btn btn-primary" disabled={busy} onClick={() => decide(item.id, 'approve')}>Approve and publish</button>
-                <button className="btn btn-outline" disabled={busy} onClick={() => decide(item.id, 'reject')}>Reject</button>
-              </div>}
+            {item.analysis && <details><summary>Development analysis</summary><pre>{JSON.stringify(item.analysis, null, 2)}</pre></details>}
+            {item.test_report && <details><summary>Sandbox test report</summary><pre>{JSON.stringify(item.test_report, null, 2)}</pre></details>}
+            <div className="actions">
+              {item.status === 'submitted' && <button className="btn btn-outline" disabled={busy} onClick={() => act(item.id, 'analyze')}>Analyze</button>}
+              {owner && item.status === 'analyzed' && <button className="btn btn-primary" disabled={busy} onClick={() => act(item.id, 'approve')}>Approve for sandbox</button>}
+              {owner && item.status === 'approved_for_sandbox' && <button className="btn btn-primary" disabled={busy} onClick={() => act(item.id, 'build')}>Build sandbox</button>}
+              {owner && item.status === 'sandbox_ready' && <button className="btn btn-primary" disabled={busy} onClick={() => act(item.id, 'test')}>Test sandbox</button>}
+              {owner && item.status === 'sandbox_tested' && <button className="btn btn-primary" disabled={busy} onClick={() => act(item.id, 'publish')}>Publish tested changes</button>}
+              {owner && ['submitted', 'analyzed'].includes(item.status) && <button className="btn btn-outline" disabled={busy} onClick={() => act(item.id, 'reject')}>Reject</button>}
+            </div>
           </article>)}
       </div>
       <p className="muted">Safety: this release supports validated declarative manifests, not arbitrary executable Python, JavaScript, SQL or shell. Code execution is never performed inside the API server.</p>
