@@ -49,7 +49,7 @@ jobs:
           GITHUB_HEAD_REF: ${{ github.head_ref }}
         run: |
           git fetch origin "$GITHUB_HEAD_REF"
-          git checkout "$GITHUB_HEAD_REF"
+          git checkout -B "$GITHUB_HEAD_REF" FETCH_HEAD
           git add frontend/package-lock.json
           if ! git diff --cached --quiet; then
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(deps): refresh frontend lockfile"
