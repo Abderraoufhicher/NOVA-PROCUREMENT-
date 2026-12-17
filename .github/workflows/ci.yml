@@ -1,6 +1,6 @@
 name: CI
 permissions:
-  contents: write
+  contents: read
 on:
   push:
     branches: [main]
@@ -47,21 +47,7 @@ jobs:
       - name: Install frontend dependencies
         if: steps.fe.outputs.present == 'true'
         working-directory: frontend
-        run: npm ci || npm install
-      - name: Persist regenerated lockfile
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GITHUB_HEAD_REF: ${{ github.head_ref }}
-        run: |
-          cp frontend/package-lock.json "$RUNNER_TEMP/nova-package-lock.json"
-          git fetch origin "$GITHUB_HEAD_REF"
-          git checkout -B "$GITHUB_HEAD_REF" FETCH_HEAD
-          cp "$RUNNER_TEMP/nova-package-lock.json" frontend/package-lock.json
-          git add frontend/package-lock.json
-          if ! git diff --cached --quiet; then
-            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore(deps): refresh frontend lockfile"
-            git push origin "HEAD:$GITHUB_HEAD_REF"
-          fi
+        run: npm ci
       - name: Frontend audit, tests and build
         if: steps.fe.outputs.present == 'true'
         working-directory: frontend
