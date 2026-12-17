@@ -109,13 +109,12 @@ const ACTION_STATUS = { approve: 'approved', reject: 'rejected', publish: 'publi
   ship_transfer: 'in_transit', receive_transfer: 'received',
   approve_write_off: 'approved', complete_count: 'completed' };
 async function domainAction(resource, id, action, body = {}) {
-  try { return await api.post(actionEndpointFor(resource, id, action), body); }
-  catch (e) {
-    if (is404(e) && ACTION_STATUS[action]) {
-      return crud('PATCH', resource, { id, body: { status: ACTION_STATUS[action], ...body } });
-    }
-    throw e;
+  const endpoint = actionEndpointFor(resource, id, action);
+  if (endpoint) return api.post(endpoint, body);
+  if (ACTION_STATUS[action]) {
+    return crud('PATCH', resource, { id, body: { status: ACTION_STATUS[action], ...body } });
   }
+  throw new Error(`Unsupported domain action: ${resource}.${action}`);
 }
 function parseHash() {
   const raw = window.location.hash.replace(/^#\/?/, '');
