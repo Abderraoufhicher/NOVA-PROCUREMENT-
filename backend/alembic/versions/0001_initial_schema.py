@@ -11,4 +11,5 @@ depends_on = None
 def upgrade():
     Base.metadata.create_all(bind=op.get_bind())
 def downgrade():
-    Base.metadata.drop_all(bind=op.get_bind())
+    # Never drop tenant/business data as part of an automatic rollback.
+    pass
