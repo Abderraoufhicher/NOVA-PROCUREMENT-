@@ -96,8 +96,8 @@ trap cleanup_on_exit EXIT INT TERM
 
 if [ "$RESTORE_UPLOADS" = "1" ]; then
   echo "[restore] extracting and validating uploads into staging BEFORE changing the database"
-  run_upload_helper stage "$(basename "$UPLOADS")" "$STRIP_COMPONENTS"
   STAGED=1
+  run_upload_helper stage "$(basename "$UPLOADS")" "$STRIP_COMPONENTS"
 fi
 
 echo "[restore] restoring database into '$DB'"
