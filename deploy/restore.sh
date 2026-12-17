@@ -81,21 +81,21 @@ if [ "$RESTORE_UPLOADS" = "1" ]; then
       ROOT=/app/uploads
       STAGE="$ROOT/.nova-restore-stage"
       OLD="$ROOT/.nova-restore-old"
-      SWAPPING=0
+      PHASE=0
       rollback_uploads() {
         status=$?
-        if [ "$SWAPPING" = "1" ]; then
+        if [ "$PHASE" = "2" ]; then
           echo "[restore] upload replacement failed; rolling back previous files" >&2
           for item in "$ROOT"/* "$ROOT"/.[!.]* "$ROOT"/..?*; do
             [ -e "$item" ] || [ -L "$item" ] || continue
             case "$item" in "$STAGE"|"$OLD") continue ;; esac
             rm -rf -- "$item"
           done
-          for item in "$OLD"/* "$OLD"/.[!.]* "$OLD"/..?*; do
-            [ -e "$item" ] || [ -L "$item" ] || continue
-            mv -- "$item" "$ROOT"/
-          done
         fi
+        for item in "$OLD"/* "$OLD"/.[!.]* "$OLD"/..?*; do
+          [ -e "$item" ] || [ -L "$item" ] || continue
+          mv -- "$item" "$ROOT"/
+        done
         rm -rf -- "$STAGE" "$OLD"
         exit "$status"
       }
@@ -109,12 +109,12 @@ if [ "$RESTORE_UPLOADS" = "1" ]; then
         case "$item" in "$STAGE"|"$OLD") continue ;; esac
         mv -- "$item" "$OLD"/
       done
-      SWAPPING=1
+      PHASE=2
       for item in "$STAGE"/* "$STAGE"/.[!.]* "$STAGE"/..?*; do
         [ -e "$item" ] || [ -L "$item" ] || continue
         mv -- "$item" "$ROOT"/
       done
-      SWAPPING=0
+      PHASE=0
       rm -rf -- "$STAGE" "$OLD"
       trap - EXIT
     '
