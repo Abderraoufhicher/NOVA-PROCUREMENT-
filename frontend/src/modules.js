@@ -255,6 +255,8 @@ const ACTION_ROUTES = {
   purchase_requests: {
     submit_request: (id) => `/purchase-requests/${id}/submit`,
     archive_request: (id) => `/purchase-requests/${id}/archive`,
+    approve: (id) => `/purchase-requests/${id}/approve`,
+    reject: (id) => `/purchase-requests/${id}/reject`,
   },
   purchase_orders: {
     send_order: (id) => `/purchase-orders/${id}/activate`,
@@ -267,8 +269,7 @@ const ACTION_ROUTES = {
   },
 };
 export const actionEndpointFor = (resource, id, action) =>
-  ACTION_ROUTES[resource]?.[action]?.(id) ||
-  `/${resource.replace(/_/g, '-')}/${id}/${action.replace(/_/g, '-')}`;
+  ACTION_ROUTES[resource]?.[action]?.(id) || null;
 export const GROUPS = [
   { id: 'buying', resources: ['purchase_requests', 'purchase_orders', 'receivings', 'purchase_returns'] },
   { id: 'sourcing', resources: ['tenders', 'bids'] },
