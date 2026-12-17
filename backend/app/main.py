@@ -102,7 +102,7 @@ def company_out(c):
     return {"id": c.id, "name": c.name, "slug": c.slug, "hosting_mode": c.hosting_mode,
             "plan": c.plan, "entitlements": c.entitlements_list(), "currency": c.currency,
             "country": c.country, "timezone": c.timezone, "status": c.status,
-            "settings": c.settings_dict(),
+            "settings": c.settings_dict(), "owner_user_id": c.owner_user_id,
             "license_expires_at": c.license_expires_at.isoformat() if c.license_expires_at else None,
             "license_status": license_status(c)}
 
@@ -479,6 +479,7 @@ def register(payload: dict, request: Request, db: Session = Depends(get_db)):
     user = User(company_id=company.id, email=email, name=payload.get("name", ""),
                 password_hash=hash_password(password), role="admin", status="active")
     db.add(user); db.flush()
+    company.owner_user_id = user.id
     audit(db, user, "register", "companies", company.id)
     db.commit(); db.refresh(user)
     return auth_payload(user, company)
@@ -2482,6 +2483,10 @@ def delete_resource(resource: str, rid: int, user=Depends(require_company), db: 
     return {"deleted": True, "id": rid, "resource": resource}
 
 app.include_router(router)
+
+# Company-scoped Developer workspace; imported after auth dependencies are defined.
+from .developer import router as developer_router
+app.include_router(developer_router)
 
 @app.on_event("startup")
 def _startup():

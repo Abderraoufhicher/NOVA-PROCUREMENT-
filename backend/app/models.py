@@ -17,6 +17,7 @@ class Company(Base):
     id = Column(Integer, primary_key=True)
     name = Column(String(255), nullable=False)
     slug = Column(String(120), unique=True, nullable=False, index=True)
+    owner_user_id = Column(Integer, nullable=True, index=True)
     hosting_mode = Column(String(30), default="cloud")  # cloud | self_hosted
     plan = Column(String(50), default="trial")
     entitlements = Column(Text, default='["procurement"]')

@@ -1886,14 +1886,25 @@ function ViewContent({ view }) {
 function AppShell({ view }) {
   const { t, user, company, signOut } = useCtx();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [uiConfig, setUiConfig] = useState(null);
+  useEffect(() => {
+    let active = true;
+    api.get('/developer/ui-config').then((result) => {
+      if (active) setUiConfig(result.config || null);
+    }).catch(() => { if (active) setUiConfig(null); });
+    return () => { active = false; };
+  }, [company?.id]);
+  const navOverrides = uiConfig?.navigation || [];
+  const navItem = (v) => navOverrides.find((item) => item.view === v);
   return (
-    <div className="shell">
+    <div className="shell" style={uiConfig?.theme?.accent ? { '--indigo': uiConfig.theme.accent } : undefined}>
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
         <Logo onClick={() => navigate('/app/dashboard')} />
         {company?.name && <p className="workspace-name">{company.name}</p>}
         <nav aria-label={t('menu')}>
           {NAV_GROUPS.map(([group, views]) => {
-            const visible = views.filter((v) => canView(user, v));
+            const visible = views.filter((v) => canView(user, v) && navItem(v)?.visible !== false)
+              .sort((a, b) => (navItem(a)?.order ?? views.indexOf(a)) - (navItem(b)?.order ?? views.indexOf(b)));
             if (!visible.length) return null;
             return (
               <div className="nav-group" key={group}>
@@ -1901,7 +1912,7 @@ function AppShell({ view }) {
                 {visible.map((v) => (
                   <button key={v} className={`nav-item ${view === v ? 'active' : ''}`}
                     onClick={() => { navigate(`/app/${v}`); setMenuOpen(false); }}>
-                    <span aria-hidden="true">{VIEW_ICONS[v]}</span>{t(viewKey(v))}</button>))}
+                    <span aria-hidden="true">{VIEW_ICONS[v]}</span>{navItem(v)?.label || t(viewKey(v))}</button>))}
               </div>);
           })}
         </nav>
