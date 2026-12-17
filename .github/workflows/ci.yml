@@ -44,3 +44,38 @@ jobs:
           npm ci || npm install
           npm test --if-present
           npm run build --if-present
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nova
+          POSTGRES_PASSWORD: nova
+          POSTGRES_DB: nova_procurement
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nova -d nova_procurement"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://nova:nova@localhost:5432/nova_procurement
+      JWT_SECRET: ci-test-secret-that-is-long-enough-32-chars
+      LICENSE_SIGNING_SECRET: ci-license-secret-that-is-long-enough-32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+      - name: PostgreSQL migration and integration tests
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python -m pytest tests -q
+          alembic upgrade head
