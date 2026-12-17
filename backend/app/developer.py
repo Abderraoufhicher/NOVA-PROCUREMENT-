@@ -280,8 +280,8 @@ def reject_request(request_id: int, payload: dict, user=Depends(require_company)
     ).with_for_update().first()
     if not row:
         raise HTTPException(404, "Development request not found")
-    if row.status != "pending_owner_approval":
-        raise HTTPException(409, "Only pending requests can be rejected")
+    if row.status not in {"submitted", "analyzed"}:
+        raise HTTPException(409, "Only unapproved requests can be rejected")
     note = str(payload.get("note", "")).strip()[:2000]
     row.status, row.review_note = "rejected", note
     _audit(db, user, row, "rejected", {"note": note})

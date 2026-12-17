@@ -8,20 +8,31 @@ def proposal(label="My Dashboard"):
                                     {"key": "purchase_date", "label": "Purchase date", "type": "date", "required": False}]}],
             "theme": {"accent": "#123456", "logo_text": "ACME"}}
 
-def test_owner_approval_is_required_and_publishes_only_within_company(client):
+def test_owner_approval_requires_sandbox_tests_before_company_publication(client):
     a = register(client)
     token, _ = make_user(client, a["token"], "developer-staff@example.com", "full_access")
-    submitted = client.post("/api/developer/requests", headers=auth(token), json={
-        "title": "Customize our workspace", "request_text": "Add our own dashboard and asset register.",
-        "proposal": proposal()})
+    submitted = client.post("/api/developer/requests", headers=auth(token), json={"title": "Customize our workspace", "request_text": "Add our own dashboard and asset register.", "proposal": proposal()})
     assert submitted.status_code == 201, submitted.text
     request_id = submitted.json()["id"]
-    assert submitted.json()["status"] == "pending_owner_approval"
+    assert submitted.json()["status"] == "submitted"
     assert client.get("/api/developer/ui-config", headers=auth(token)).json()["version"] == 0
+    analyzed = client.post(f"/api/developer/requests/{request_id}/analyze", headers=auth(token), json={})
+    assert analyzed.status_code == 200, analyzed.text
+    assert analyzed.json()["request"]["status"] == "analyzed"
     assert client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(token), json={}).status_code == 403
     approved = client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(a["token"]), json={})
     assert approved.status_code == 200, approved.text
-    assert approved.json()["config_version"] == 1
+    assert approved.json()["request"]["status"] == "approved_for_sandbox"
+    assert client.get("/api/developer/ui-config", headers=auth(a["token"])).json()["version"] == 0
+    built = client.post(f"/api/developer/requests/{request_id}/build-sandbox", headers=auth(a["token"]), json={})
+    assert built.status_code == 200, built.text
+    assert built.json()["request"]["status"] == "sandbox_ready"
+    tested = client.post(f"/api/developer/requests/{request_id}/test-sandbox", headers=auth(a["token"]), json={})
+    assert tested.status_code == 200, tested.text
+    assert tested.json()["test_report"]["passed"] is True
+    published = client.post(f"/api/developer/requests/{request_id}/publish-sandbox", headers=auth(a["token"]), json={})
+    assert published.status_code == 200, published.text
+    assert published.json()["config_version"] == 1
     active = client.get("/api/developer/ui-config", headers=auth(a["token"])).json()
     assert active["config"]["navigation"][0]["label"] == "My Dashboard"
     assert active["config"]["modules"][0]["key"] == "asset_register"
@@ -34,7 +45,7 @@ def test_developer_workspace_is_tenant_scoped(client):
     assert created.status_code == 201, created.text
     request_id = created.json()["id"]
     assert client.get("/api/developer/requests", headers=auth(b["token"])).json()["items"] == []
-    assert client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(b["token"]), json={}).status_code == 404
+    assert client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(b["token"]), json={}).status_code == 403
     assert client.get("/api/developer/ui-config", headers=auth(b["token"])).json()["version"] == 0
 
 def test_developer_manifest_rejects_executable_code_and_invalid_fields(client):
@@ -70,7 +81,11 @@ def test_published_custom_module_records_are_tenant_scoped_and_schema_validated(
         "proposal": proposal()})
     assert created.status_code == 201, created.text
     request_id = created.json()["id"]
+    assert client.post(f"/api/developer/requests/{request_id}/analyze", headers=auth(a["token"]), json={}).status_code == 200
     assert client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(a["token"]), json={}).status_code == 200
+    assert client.post(f"/api/developer/requests/{request_id}/build-sandbox", headers=auth(a["token"]), json={}).status_code == 200
+    assert client.post(f"/api/developer/requests/{request_id}/test-sandbox", headers=auth(a["token"]), json={}).status_code == 200
+    assert client.post(f"/api/developer/requests/{request_id}/publish-sandbox", headers=auth(a["token"]), json={}).status_code == 200
     saved = client.post("/api/developer/modules/asset_register/records", headers=auth(a["token"]),
                         json={"data": {"asset_name": "Excavator"}})
     assert saved.status_code == 201, saved.text
