@@ -80,6 +80,7 @@ _APP = ["approver", "purchaser"]
 RESOURCES = {
     # organization
     "branches": _ACC, "departments": _ACC, "cost_centers": _ACC,
+    "ledger_accounts": _ACC, "employees": _ACC,
     "groups": _ACC, "tags": _REQ, "delivery_addresses": _REQ,
     "resources": _ACC, "module_field_settings": [],  # admin/full only
     # partners & sourcing
@@ -89,6 +90,7 @@ RESOURCES = {
     "supplier_catalogs": _PUR, "purchase_catalog": _PUR,
     # catalog & projects & assets
     "products": _PUR, "product_groups": _PUR,
+    "product_suppliers": _PUR, "product_locations": _PUR,
     "projects": _ACC, "project_estimates": _ACC, "fixed_assets": _ACC,
     # inventory
     "warehouses": _PUR, "stock_items": _PUR, "stock_transfers": _PUR,
