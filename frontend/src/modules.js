@@ -40,14 +40,14 @@ export const ROLE_PERMISSIONS = {
     'purchase_requests.read', 'purchase_requests.approve', 'purchase_orders.read',
     'projects.read', 'documents.read'],
   requester: ['tasks.read', 'catalogs.read', 'purchase_requests.read', 'inventory.read', 'documents.read'],
-  warehouse_manager: ['tasks.read', 'inventory.read', 'catalogs.read', 'purchase_orders.read',
-    'warehouses.read', 'assets.read', 'documents.read'],
-  finance: ['tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
-    'purchase_requests.read', 'purchase_orders.read', 'payables.read', 'payables.pay',
-    'projects.read', 'assets.read', 'documents.read'],
+  purchaser: ['tenders.read', 'tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
+    'inventory.read', 'catalogs.read', 'purchase_requests.read', 'purchase_orders.read',
+    'purchase_orders.create', 'payables.read', 'payables.pay', 'projects.read', 'assets.read',
+    'warehouses.read', 'documents.read', 'import.run'],
+  access: ALL.filter((p) => p !== 'settings.write'),
+  full_access: ALL,
   auditor: ALL.filter((p) => p.endsWith('.read')),
-  viewer: ['tasks.read', 'partners.read', 'contracts.read', 'purchase_requests.read',
-    'purchase_orders.read', 'documents.read'],
+
 };
 export function can(user, permission) {
   if (!permission || permission === '*') return true;
@@ -251,7 +251,7 @@ const RESOURCE_ENDPOINTS = {
   bids: 'tender-bids', partner_evaluations: 'supplier-evaluations',
   stock_levels: 'stock-items', catalogs: 'supplier-catalogs', catalog_items: 'purchase-catalog',
   ap_invoices: 'supplier-invoices', ap_receipts: 'payments',
-  warehouse_transfers: 'stock-transfers', write_offs: 'stock-writeoffs', user_groups: 'groups',
+  warehouse_transfers: 'stock-transfers', write_offs: 'stock-writeoffs',
 };
 export const endpointFor = (resource) => '/resources/' +
   (RESOURCE_ENDPOINTS[resource] || resource).replace(/_/g, '-');
