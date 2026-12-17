@@ -45,7 +45,7 @@ def test_developer_workspace_is_tenant_scoped(client):
     assert created.status_code == 201, created.text
     request_id = created.json()["id"]
     assert client.get("/api/developer/requests", headers=auth(b["token"])).json()["items"] == []
-    assert client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(b["token"]), json={}).status_code == 403
+    assert client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(b["token"]), json={}).status_code == 404
     assert client.get("/api/developer/ui-config", headers=auth(b["token"])).json()["version"] == 0
 
 def test_developer_manifest_rejects_executable_code_and_invalid_fields(client):
