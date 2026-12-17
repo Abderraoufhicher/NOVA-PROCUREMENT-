@@ -12,9 +12,11 @@ case "$FILE" in
   *) echo "Unrecognized backup filename; expected nova-procurement-*.sql.gz" >&2; exit 1 ;;
 esac
 
+BACKUP_DIR="$(cd "$(dirname "$FILE")" && pwd)"
+FILE="$BACKUP_DIR/$(basename "$FILE")"
 if [ -f "$FILE.sha256" ]; then
   echo "[restore] verifying database checksum"
-  (cd "$(dirname "$FILE")" && sha256sum -c "$(basename "$FILE").sha256")
+  (cd "$BACKUP_DIR" && sha256sum -c "$(basename "$FILE").sha256")
 else
   echo "[restore] WARNING: no database checksum sidecar; integrity is not independently verified." >&2
 fi
@@ -23,13 +25,14 @@ gzip -t "$FILE"
 BASE="$(basename "$FILE")"
 STAMP="${BASE#nova-procurement-}"
 STAMP="${STAMP%.sql.gz}"
-UPLOADS="$(dirname "$FILE")/uploads-$STAMP.tar.gz"
+UPLOADS="$BACKUP_DIR/uploads-$STAMP.tar.gz"
 RESTORE_UPLOADS="${RESTORE_UPLOADS:-1}"
+STRIP_COMPONENTS=0
 if [ "$RESTORE_UPLOADS" = "1" ]; then
   [ -f "$UPLOADS" ] || { echo "Matching uploads archive not found: $UPLOADS (set RESTORE_UPLOADS=0 only for an intentional database-only restore)" >&2; exit 1; }
   if [ -f "$UPLOADS.sha256" ]; then
     echo "[restore] verifying uploads checksum"
-    (cd "$(dirname "$UPLOADS")" && sha256sum -c "$(basename "$UPLOADS").sha256")
+    (cd "$BACKUP_DIR" && sha256sum -c "$(basename "$UPLOADS").sha256")
   else
     echo "[restore] WARNING: no uploads checksum sidecar; integrity is not independently verified." >&2
   fi
@@ -40,11 +43,7 @@ if [ "$RESTORE_UPLOADS" = "1" ]; then
   fi
   FIRST_ENTRY="$(tar -tzf "$UPLOADS" | sed -n '1p')"
   [ -n "$FIRST_ENTRY" ] || { echo "Uploads archive is empty; refusing restore." >&2; exit 1; }
-  STRIP_COMPONENTS=0
-  case "$FIRST_ENTRY" in
-    uploads|uploads/*) STRIP_COMPONENTS=1 ;;
-  esac
-  # Reject absolute paths and parent traversal before any extraction.
+  case "$FIRST_ENTRY" in uploads|uploads/*) STRIP_COMPONENTS=1 ;; esac
   while IFS= read -r ENTRY; do
     case "$ENTRY" in
       /*) echo "Unsafe absolute path in uploads archive: $ENTRY" >&2; exit 1 ;;
@@ -54,12 +53,15 @@ if [ "$RESTORE_UPLOADS" = "1" ]; then
     esac
   done < <(tar -tzf "$UPLOADS")
 fi
+
 if [ -f .env ]; then set -a; # shellcheck disable=SC1091
   . ./.env
   set +a
 fi
 DB="${POSTGRES_DB:-nova_procurement}"
 USER_NAME="${POSTGRES_USER:-nova}"
+HELPER="$(pwd)/deploy/restore-uploads.sh"
+[ -f "$HELPER" ] || { echo "[restore] missing helper: $HELPER" >&2; exit 1; }
 
 if [ "${SKIP_SAFETY_BACKUP:-0}" != "1" ]; then
   echo "[restore] taking verified safety backup of current state"
@@ -67,61 +69,48 @@ if [ "${SKIP_SAFETY_BACKUP:-0}" != "1" ]; then
 fi
 
 echo "[restore] stopping application services"
-docker compose stop backend frontend proxy || true
+docker compose stop backend frontend proxy
 docker compose up -d db
+
+run_upload_helper() {
+  docker compose run --rm -T --no-deps \
+    -v "$BACKUP_DIR:/backup:ro" \
+    -v "$HELPER:/restore-uploads.sh:ro" \
+    --entrypoint sh backend /restore-uploads.sh "$@"
+}
+
+STAGED=0
+DB_RESTORED=0
+UPLOADS_COMMITTED=0
+cleanup_on_exit() {
+  status=$?
+  if [ "$STAGED" = "1" ] && [ "$DB_RESTORED" = "0" ] && [ "$UPLOADS_COMMITTED" = "0" ]; then
+    echo "[restore] database restore did not complete; removing unused staged uploads"
+    run_upload_helper cleanup || echo "[restore] WARNING: staging cleanup failed; inspect uploads volume before retrying." >&2
+  elif [ "$DB_RESTORED" = "1" ] && [ "$UPLOADS_COMMITTED" = "0" ]; then
+    echo "[restore] WARNING: database was restored but uploads were not committed. Keep services stopped and recover using the verified safety backup." >&2
+  fi
+  exit "$status"
+}
+trap cleanup_on_exit EXIT INT TERM
+
+if [ "$RESTORE_UPLOADS" = "1" ]; then
+  echo "[restore] extracting and validating uploads into staging BEFORE changing the database"
+  run_upload_helper stage "$(basename "$UPLOADS")" "$STRIP_COMPONENTS"
+  STAGED=1
+fi
 
 echo "[restore] restoring database into '$DB'"
 gunzip -c "$FILE" | docker compose exec -T db psql -U "$USER_NAME" -d "$DB" -v ON_ERROR_STOP=1
+DB_RESTORED=1
 
 if [ "$RESTORE_UPLOADS" = "1" ]; then
-  echo "[restore] staging and validating uploads before replacing current files"
-  docker compose run --rm -T --no-deps \
-    -v "$(cd "$(dirname "$UPLOADS")" && pwd):/backup:ro" \
-    --entrypoint sh backend -c '
-      set -eu
-      ARCHIVE="/backup/'"$(basename "$UPLOADS")"'"
-      ROOT=/app/uploads
-      STAGE="$ROOT/.nova-restore-stage"
-      OLD="$ROOT/.nova-restore-old"
-      PHASE=0
-      rollback_uploads() {
-        status=$?
-        if [ "$PHASE" = "2" ]; then
-          echo "[restore] upload replacement failed; rolling back previous files" >&2
-          for item in "$ROOT"/* "$ROOT"/.[!.]* "$ROOT"/..?*; do
-            [ -e "$item" ] || [ -L "$item" ] || continue
-            case "$item" in "$STAGE"|"$OLD") continue ;; esac
-            rm -rf -- "$item"
-          done
-        fi
-        for item in "$OLD"/* "$OLD"/.[!.]* "$OLD"/..?*; do
-          [ -e "$item" ] || [ -L "$item" ] || continue
-          mv -- "$item" "$ROOT"/
-        done
-        rm -rf -- "$STAGE" "$OLD"
-        exit "$status"
-      }
-      rm -rf -- "$STAGE" "$OLD"
-      mkdir -p "$STAGE" "$OLD"
-      trap rollback_uploads EXIT
-      tar -xzf "$ARCHIVE" -C "$STAGE" --no-same-owner --no-same-permissions '"$( [ "$STRIP_COMPONENTS" = "1" ] && printf '%s' '--strip-components=1' )"'
-      # Keep the previous tree until every staged entry has been moved successfully.
-      for item in "$ROOT"/* "$ROOT"/.[!.]* "$ROOT"/..?*; do
-        [ -e "$item" ] || [ -L "$item" ] || continue
-        case "$item" in "$STAGE"|"$OLD") continue ;; esac
-        mv -- "$item" "$OLD"/
-      done
-      PHASE=2
-      for item in "$STAGE"/* "$STAGE"/.[!.]* "$STAGE"/..?*; do
-        [ -e "$item" ] || [ -L "$item" ] || continue
-        mv -- "$item" "$ROOT"/
-      done
-      PHASE=0
-      rm -rf -- "$STAGE" "$OLD"
-      trap - EXIT
-    '
+  echo "[restore] committing staged uploads while retaining rollback copy until complete"
+  run_upload_helper commit
+  UPLOADS_COMMITTED=1
 fi
 
 echo "[restore] starting stack"
 docker compose up -d
+trap - EXIT INT TERM
 echo "[restore] restore command completed; verify application health and business data before reopening access."
