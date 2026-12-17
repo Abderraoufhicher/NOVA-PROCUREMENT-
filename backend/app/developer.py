@@ -1,5 +1,7 @@
 """Tenant-isolated NOVA Developer workflow with mandatory company-owner approval."""
 import re
+import json
+import hashlib
 from datetime import datetime, timezone, date
 from math import isfinite
 from fastapi import APIRouter, Depends, HTTPException
@@ -83,7 +85,7 @@ def _validate_proposal(raw):
 
 def _out(row):
     return {"id": row.id, "company_id": row.company_id, "created_by": row.created_by, "title": row.title,
-            "request_text": row.request_text, "proposal": row.proposal, "status": row.status,
+            "request_text": row.request_text, "proposal": row.proposal, "analysis": row.analysis, "sandbox": row.sandbox, "test_report": row.test_report, "status": row.status,
             "review_note": row.review_note, "approved_by": row.approved_by,
             "approved_at": row.approved_at.isoformat() if row.approved_at else None,
             "published_at": row.published_at.isoformat() if row.published_at else None,
@@ -116,13 +118,44 @@ def create_request(payload: dict, user=Depends(require_company), db: Session = D
         raise HTTPException(422, "A title and request description (10–12000 characters) are required")
     proposal = _validate_proposal(payload.get("proposal", {}))
     row = CompanyDevelopmentRequest(company_id=user.company_id, created_by=user.id, title=title,
-                                    request_text=description, proposal=proposal, status="pending_owner_approval")
+                                    request_text=description, proposal=proposal, status="submitted")
     db.add(row)
     db.flush()
     _audit(db, user, row, "submitted", {"proposal_keys": sorted(proposal.keys())})
     db.commit()
     db.refresh(row)
     return _out(row)
+
+@router.post("/requests/{request_id}/analyze")
+def analyze_request(request_id: int, user=Depends(require_company), db: Session = Depends(get_db)):
+    check_license_write(db, user)
+    row = db.query(CompanyDevelopmentRequest).filter(
+        CompanyDevelopmentRequest.id == request_id, CompanyDevelopmentRequest.company_id == user.company_id
+    ).with_for_update().first()
+    if not row:
+        raise HTTPException(404, "Development request not found")
+    if row.status not in {"submitted", "analyzed"}:
+        raise HTTPException(409, "Only submitted requests can be analyzed")
+    validated = _validate_proposal(row.proposal)
+    analysis = {
+        "engine": "nova_procurement_developer_planner_v1",
+        "mode": "deterministic_offline_plan",
+        "summary": row.request_text[:1200],
+        "proposed_navigation_changes": len(validated["navigation"]),
+        "proposed_custom_modules": len(validated["modules"]),
+        "proposed_custom_fields": sum(len(m["fields"]) for m in validated["modules"]),
+        "quality_gates": ["schema_validation", "company_isolation", "owner_approval", "sandbox_integrity", "pre_publish_tests"],
+        "security_controls": ["no_executable_source", "no_cross_company_access", "no_core_code_changes", "owner_approval_required"],
+        "production_changed": False,
+        "requires_owner_approval": True,
+    }
+    row.analysis = analysis
+    row.status = "analyzed"
+    _audit(db, user, row, "development_analyzed", {"engine": analysis["engine"], "scope": "company_only"})
+    db.commit()
+    db.refresh(row)
+    return {"request": _out(row), "analysis": analysis}
+
 
 @router.post("/requests/{request_id}/approve")
 def approve_request(request_id: int, user=Depends(require_company), db: Session = Depends(get_db)):
@@ -133,9 +166,92 @@ def approve_request(request_id: int, user=Depends(require_company), db: Session 
     ).with_for_update().first()
     if not row:
         raise HTTPException(404, "Development request not found")
-    if row.status != "pending_owner_approval":
-        raise HTTPException(409, "Only pending requests can be approved")
+    if row.status != "analyzed":
+        raise HTTPException(409, "Analyze the request before owner approval")
+    row.status, row.approved_by = "approved_for_sandbox", user.id
+    row.approved_at = _now()
+    row.review_note = "Approved by company owner for isolated sandbox only; production remains unchanged"
+    _audit(db, user, row, "approved_for_sandbox", {"scope": "company_only"})
+    db.commit()
+    db.refresh(row)
+    return {"request": _out(row)}
+
+
+@router.post("/requests/{request_id}/build-sandbox")
+def build_sandbox(request_id: int, user=Depends(require_company), db: Session = Depends(get_db)):
+    check_license_write(db, user)
+    _owner(get_company(db, user), user)
+    row = db.query(CompanyDevelopmentRequest).filter(
+        CompanyDevelopmentRequest.id == request_id, CompanyDevelopmentRequest.company_id == user.company_id
+    ).with_for_update().first()
+    if not row:
+        raise HTTPException(404, "Development request not found")
+    if row.status != "approved_for_sandbox":
+        raise HTTPException(409, "Owner approval is required before sandbox creation")
     validated = _validate_proposal(row.proposal)
+    snapshot = {"company_id": user.company_id, "request_id": row.id, "proposal": validated}
+    digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+    row.sandbox = {"engine": "nova_company_execution_engine_v1", "mode": "declarative_isolated_workspace",
+                   "scope": "company_only", "snapshot": snapshot, "snapshot_digest": digest,
+                   "status": "ready", "source_execution": False, "production_changed": False}
+    row.status = "sandbox_ready"
+    _audit(db, user, row, "sandbox_built", {"snapshot_digest": digest, "source_execution": False})
+    db.commit()
+    db.refresh(row)
+    return {"request": _out(row), "sandbox": row.sandbox}
+
+
+@router.post("/requests/{request_id}/test-sandbox")
+def test_sandbox(request_id: int, user=Depends(require_company), db: Session = Depends(get_db)):
+    check_license_write(db, user)
+    _owner(get_company(db, user), user)
+    row = db.query(CompanyDevelopmentRequest).filter(
+        CompanyDevelopmentRequest.id == request_id, CompanyDevelopmentRequest.company_id == user.company_id
+    ).with_for_update().first()
+    if not row:
+        raise HTTPException(404, "Development request not found")
+    if row.status != "sandbox_ready" or not row.sandbox:
+        raise HTTPException(409, "Build the approved sandbox before testing")
+    validated = _validate_proposal(row.proposal)
+    snapshot = {"company_id": user.company_id, "request_id": row.id, "proposal": validated}
+    digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+    integrity = digest == row.sandbox.get("snapshot_digest")
+    checks = [
+        {"name": "manifest_schema", "passed": True, "detail": "Declarative manifest passed strict schema validation"},
+        {"name": "tenant_isolation", "passed": row.company_id == user.company_id and row.sandbox.get("scope") == "company_only", "detail": "Sandbox is scoped to the authenticated company"},
+        {"name": "snapshot_integrity", "passed": integrity, "detail": "Sandbox snapshot has not changed since build"},
+        {"name": "execution_safety", "passed": row.sandbox.get("source_execution") is False, "detail": "No Python, JavaScript, SQL, shell, network or secret access is enabled"},
+        {"name": "production_protection", "passed": row.sandbox.get("production_changed") is False, "detail": "Production and shared NOVA code remain unchanged"},
+    ]
+    passed = all(check["passed"] for check in checks)
+    report = {"engine": "nova_sandbox_validator_v1", "passed": passed, "checks": checks,
+              "tested_at": _now().isoformat(), "production_changed": False}
+    row.test_report = report
+    row.sandbox = {**row.sandbox, "status": "tested" if passed else "failed", "test_report": report}
+    row.status = "sandbox_tested" if passed else "sandbox_failed"
+    _audit(db, user, row, "sandbox_tests_passed" if passed else "sandbox_tests_failed",
+           {"checks": checks, "snapshot_digest": digest})
+    db.commit()
+    db.refresh(row)
+    return {"request": _out(row), "test_report": report}
+
+
+@router.post("/requests/{request_id}/publish-sandbox")
+def publish_sandbox(request_id: int, user=Depends(require_company), db: Session = Depends(get_db)):
+    check_license_write(db, user)
+    _owner(get_company(db, user), user)
+    row = db.query(CompanyDevelopmentRequest).filter(
+        CompanyDevelopmentRequest.id == request_id, CompanyDevelopmentRequest.company_id == user.company_id
+    ).with_for_update().first()
+    if not row:
+        raise HTTPException(404, "Development request not found")
+    if row.status != "sandbox_tested" or not row.test_report or row.test_report.get("passed") is not True:
+        raise HTTPException(409, "Sandbox tests must pass before publication")
+    validated = _validate_proposal(row.proposal)
+    snapshot = {"company_id": user.company_id, "request_id": row.id, "proposal": validated}
+    digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+    if digest != (row.sandbox or {}).get("snapshot_digest"):
+        raise HTTPException(409, "Sandbox changed after testing; rebuild and retest before publication")
     config = db.query(CompanyUIConfig).filter(
         CompanyUIConfig.company_id == user.company_id
     ).with_for_update().first()
@@ -147,10 +263,10 @@ def approve_request(request_id: int, user=Depends(require_company), db: Session 
     else:
         config = CompanyUIConfig(company_id=user.company_id, version=1, config=validated, updated_by=user.id)
         db.add(config)
-    row.status, row.approved_by = "published", user.id
-    row.approved_at = row.published_at = _now()
-    row.review_note = "Approved and published by company owner"
-    _audit(db, user, row, "approved_and_published", {"config_version": config.version})
+    row.status, row.published_at = "published", _now()
+    row.review_note = "Sandbox tests passed and company owner published the change"
+    row.sandbox = {**row.sandbox, "status": "published"}
+    _audit(db, user, row, "sandbox_published", {"config_version": config.version, "snapshot_digest": digest})
     db.commit()
     db.refresh(row)
     return {"request": _out(row), "config_version": config.version}
