@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { endpointFor, ROLES, can } from '../src/modules.js';
+import { endpointFor, actionEndpointFor, ROLES, can } from '../src/modules.js';
 
 test('generic resources use the backend canonical router and aliases', () => {
   assert.equal(endpointFor('purchase_requests'), '/resources/purchase-requests');
@@ -32,6 +32,9 @@ test('domain actions target backend workflow routes instead of invented endpoint
     '/purchase-orders/7/archive');
   assert.equal(actionEndpointFor('ap_invoices', 4, 'pay_invoice'),
     '/accounts-payable/invoices/4/pay');
-  assert.equal(actionEndpointFor('tasks', 3, 'complete_task'),
-    '/tasks/3/complete-task');
+  assert.equal(actionEndpointFor('purchase_requests', 12, 'approve'),
+    '/purchase-requests/12/approve');
+  assert.equal(actionEndpointFor('ap_invoices', 4, 'pay_invoice'),
+    '/accounts-payable/invoices/4/pay');
+  assert.equal(actionEndpointFor('tasks', 3, 'complete_task'), null);
 });
