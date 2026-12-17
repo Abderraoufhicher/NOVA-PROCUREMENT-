@@ -30,24 +30,18 @@ const ALL = Object.values(VIEW_PERMISSIONS).filter((p) => p !== '*')
   .concat(['purchase_requests.approve', 'purchase_orders.create', 'tenders.award',
     'payables.pay', 'settings.write', 'users.write']);
 export const ROLE_PERMISSIONS = {
-  owner: ALL, admin: ALL,
-  procurement_manager: ALL.filter((p) => p !== 'settings.write'),
-  buyer: ['tenders.read', 'tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
-    'inventory.read', 'catalogs.read', 'purchase_requests.read', 'purchase_orders.read',
-    'purchase_orders.create', 'projects.read', 'assets.read', 'warehouses.read',
-    'documents.read', 'import.run'],
-  approver: ['tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
-    'purchase_requests.read', 'purchase_requests.approve', 'purchase_orders.read',
-    'projects.read', 'documents.read'],
-  requester: ['tasks.read', 'catalogs.read', 'purchase_requests.read', 'inventory.read', 'documents.read'],
+  admin: ALL,
+  full_access: ALL,
+  access: ALL.filter((p) => p !== 'settings.write'),
   purchaser: ['tenders.read', 'tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
     'inventory.read', 'catalogs.read', 'purchase_requests.read', 'purchase_orders.read',
     'purchase_orders.create', 'payables.read', 'payables.pay', 'projects.read', 'assets.read',
     'warehouses.read', 'documents.read', 'import.run'],
-  access: ALL.filter((p) => p !== 'settings.write'),
-  full_access: ALL,
+  approver: ['tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
+    'purchase_requests.read', 'purchase_requests.approve', 'purchase_orders.read',
+    'projects.read', 'documents.read'],
+  requester: ['tasks.read', 'catalogs.read', 'purchase_requests.read', 'inventory.read', 'documents.read'],
   auditor: ALL.filter((p) => p.endsWith('.read')),
-
 };
 export function can(user, permission) {
   if (!permission || permission === '*') return true;
@@ -57,8 +51,8 @@ export function can(user, permission) {
     return explicit.includes('*') || explicit.includes(permission)
       || explicit.includes(permission.split('.')[0] + '.*');
   }
-  const role = user.role || 'viewer';
-  return (ROLE_PERMISSIONS[role] || ROLE_PERMISSIONS.viewer).includes(permission);
+  const role = user.role || 'requester';
+  return (ROLE_PERMISSIONS[role] || []).includes(permission);
 }
 export const canView = (user, view) => can(user, VIEW_PERMISSIONS[view] || '*');
 
