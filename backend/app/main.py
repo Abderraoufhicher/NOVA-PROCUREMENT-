@@ -2390,8 +2390,8 @@ def create_resource(resource: str, payload: dict, user=Depends(require_company),
         field, parent_resource = parent_specs[resource]
         parent_id = payload.get(field) or payload.get("parent_id")
         parent = find_tenant(db, user, parent_resource, parent_id)
-        if not parent:
-            raise HTTPException(422, f"{field} must reference a record in this company")
+        if not parent or not visible(user, parent_resource, parent, db):
+            raise HTTPException(422, f"{field} must reference a record you can access in this company")
         payload["parent_id"] = parent.id
     if resource == "approvals":
         entity = str(payload.get("entity_type") or "").replace("-", "_")
@@ -2423,8 +2423,10 @@ def update_resource(resource: str, rid: int, payload: dict, user=Depends(require
         parent_field, parent_resource = (("purchase_request_id", "purchase_requests") if resource == "purchase_request_items"
                                          else ("purchase_order_id", "purchase_orders"))
         parent_id = payload.get(parent_field) or payload.get("parent_id")
-        if parent_id is not None and not find_tenant(db, user, parent_resource, parent_id):
-            raise HTTPException(422, f"{parent_field} must reference a record in this company")
+        if parent_id is not None:
+            parent = find_tenant(db, user, parent_resource, parent_id)
+            if not parent or not visible(user, parent_resource, parent, db):
+                raise HTTPException(422, f"{parent_field} must reference a record you can access in this company")
     obj = get_obj(db, user, resource, rid, check_read=False)
     cols, data = split_payload(payload)
     _validate_refs(db, user, data)
