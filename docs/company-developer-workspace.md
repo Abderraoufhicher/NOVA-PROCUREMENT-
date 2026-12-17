@@ -11,3 +11,5 @@ Supported declarative changes: reorder, relabel or hide existing navigation view
 Security boundary: this release accepts validated declarative JSON manifests, not arbitrary executable code. Python, JavaScript, SQL and shell are rejected and never executed. A true company-specific source-code runtime requires a separate isolated worker, scoped capability tokens, quotas, test environment, artifact signing, rollback and security review. The current API is the approval and publication control plane for that future runtime.
 
 API endpoints: GET /api/developer/ui-config; GET /api/developer/requests; POST /api/developer/requests; POST /api/developer/requests/{id}/approve; POST /api/developer/requests/{id}/reject; GET /api/developer/audits.
+
+Custom module record API: GET /api/developer/modules/{module_key}/records, POST /api/developer/modules/{module_key}/records, DELETE /api/developer/modules/{module_key}/records/{record_id}. Records are validated against the published module schema and isolated by company_id.
