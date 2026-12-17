@@ -69,17 +69,17 @@ test('procurement resources and kebab endpoints are complete', () => {
     'inventorizations', 'documents', 'messages', 'notifications', 'approvals', 'departments',
     'cost_centers', 'branches', 'users', 'roles', 'tags', 'user_groups'];
   assert.deepEqual(Object.keys(MODULES).sort(), [...expected].sort());
-  assert.equal(endpointFor('purchase_requests'), '/purchase-requests');
-  assert.equal(endpointFor('ap_invoices'), '/ap-invoices');
+  assert.equal(endpointFor('purchase_requests'), '/resources/purchase-requests');
+  assert.equal(endpointFor('ap_invoices'), '/resources/supplier-invoices');
 });
 test('permission-aware navigation by role and explicit permissions', () => {
-  assert.equal(canView({ role: 'owner' }, 'settings'), true);
+  assert.equal(canView({ role: 'admin' }, 'settings'), true);
   assert.equal(canView({ role: 'requester' }, 'settings'), false);
   assert.equal(canView({ role: 'requester' }, 'purchase-requests'), true);
   assert.equal(can({ role: 'approver' }, 'purchase_requests.approve'), true);
-  assert.equal(can({ role: 'buyer' }, 'purchase_requests.approve'), false);
-  assert.equal(can({ role: 'viewer', permissions: ['analytics.read'] }, 'analytics.read'), true);
-  assert.equal(can({ role: 'viewer', permissions: ['tenders.*'] }, 'tenders.award'), true);
+  assert.equal(can({ role: 'purchaser' }, 'purchase_requests.approve'), false);
+  assert.equal(can({ role: 'requester', permissions: ['analytics.read'] }, 'analytics.read'), true);
+  assert.equal(can({ role: 'requester', permissions: ['tenders.*'] }, 'tenders.award'), true);
   assert.equal(can(null, 'tenders.read'), false);
   assert.equal(can(null, '*'), true);
 });
