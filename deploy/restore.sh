@@ -71,8 +71,6 @@ gunzip -c "$FILE" | docker compose exec -T db psql -U "$USER_NAME" -d "$DB" -v O
 
 if [ "$RESTORE_UPLOADS" = "1" ]; then
   echo "[restore] staging and validating uploads before replacing current files"
-  STRIP_ARGS=()
-  [ "$STRIP_COMPONENTS" = "1" ] && STRIP_ARGS+=(--strip-components=1)
   docker compose run --rm -T --no-deps \
     -v "$(cd "$(dirname "$UPLOADS")" && pwd):/backup:ro" \
     --entrypoint sh backend -c '
