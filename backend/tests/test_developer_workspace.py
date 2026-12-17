@@ -87,9 +87,11 @@ def test_company_owner_account_cannot_be_demoted_disabled_or_deleted(client):
     demote = client.patch(f"/api/users/{owner_id}", headers=auth(admin_token), json={"role": "requester"})
     disable = client.patch(f"/api/users/{owner_id}", headers=auth(admin_token), json={"status": "disabled"})
     delete = client.delete(f"/api/users/{owner_id}", headers=auth(admin_token))
+    direct_ui_change = client.post("/api/resources/module_field_settings", headers=auth(admin_token), json={"name": "Unsafe direct field change"})
     assert demote.status_code == 403
     assert disable.status_code == 403
     assert delete.status_code == 403
+    assert direct_ui_change.status_code == 403
     self_disable = client.patch(f"/api/users/{owner_id}", headers=auth(company["token"]), json={"status": "disabled"})
     assert self_disable.status_code == 403
     me = client.get("/api/me", headers=auth(company["token"])).json()
