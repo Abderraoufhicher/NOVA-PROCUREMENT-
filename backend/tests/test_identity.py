@@ -90,7 +90,7 @@ def test_sso_callback_pending_user_then_assign(client, idp_env, monkeypatch):
                             "id_token": token, "refresh_token": "refresh-1"})
     r = client.post("/api/auth/sso/callback",
                     json={"code": "code-1", "code_verifier": "v", "redirect_uri": REDIRECT,
-                          "nonce": "nonce-1"})
+                          "nonce": "nonce-1", "state": "state-1"})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["pending"] is True
