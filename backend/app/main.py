@@ -2346,7 +2346,7 @@ def send_notification(nid: int, user=Depends(require_company), db: Session = Dep
 RESOURCE_ALIASES = {
     "bids": "tender_bids", "partner_evaluations": "supplier_evaluations",
     "stock_levels": "stock_items", "catalogs": "supplier_catalogs",
-    "catalog_items": "purchase_catalog", "ap_invoices": "supplier_invoices",
+    "ap_invoices": "supplier_invoices",
     "ap_receipts": "payments", "warehouse_transfers": "stock_transfers",
     "write_offs": "stock_writeoffs",
 }
