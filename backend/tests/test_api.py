@@ -482,3 +482,37 @@ def test_invites_documents_audit(client):
     logs = client.get("/api/audit-logs", headers=auth(t)).json()
     assert any(l["action"] == "upload" for l in logs)
     assert any(l["action"] == "invite" for l in logs)
+
+
+def test_frontend_contract_purchase_request_items_and_mark_all_notifications(client):
+    a = register(client); token = a["token"]
+    pr = client.post("/api/purchase-requests", headers=auth(token),
+                     json={"title": "API contract request",
+                           "items": [{"name": "Cement", "quantity": "3", "unit_price": "12.50"}]})
+    assert pr.status_code == 201, pr.text
+    request_id = pr.json()["id"]
+    item_response = client.get(f"/api/purchase-requests/{request_id}/items",
+                               headers=auth(token))
+    assert item_response.status_code == 200, item_response.text
+    assert item_response.json()["count"] == 1
+    assert item_response.json()["items"][0]["name"] == "Cement"
+    assert item_response.json()["items"][0]["line_total"] == "37.50"
+
+    first = create(client, token, "notifications", {"title": "First", "status": "unread"})
+    second = create(client, token, "notifications", {"title": "Second", "status": "unread"})
+    other = register(client)
+    other_note = create(client, other["token"], "notifications",
+                        {"title": "Other company", "status": "unread"})
+
+    marked = client.post("/api/notifications/mark-all-read", headers=auth(token), json={})
+    assert marked.status_code == 200, marked.text
+    assert marked.json()["updated"] == 2
+    assert client.get(f"/api/resources/notifications/{first['id']}",
+                      headers=auth(token)).json()["status"] == "read"
+    assert client.get(f"/api/resources/notifications/{second['id']}",
+                      headers=auth(token)).json()["status"] == "read"
+    assert client.get(f"/api/resources/notifications/{other_note['id']}",
+                      headers=auth(other["token"])).json()["status"] == "unread"
+    assert client.get(f"/api/purchase-requests/{request_id}/items",
+                      headers=auth(other["token"])).status_code == 404
+    assert client.post("/api/notifications/mark-all-read").status_code == 401

@@ -1091,6 +1091,14 @@ def assign_approver(rid: int, payload: dict, user=Depends(require_company), db: 
     db.commit(); db.refresh(pr)
     return pr_out(db, user, pr)
 
+@router.get("/purchase-requests/{rid}/items")
+def list_pr_items(rid: int, user=Depends(require_company), db: Session = Depends(get_db)):
+    """Return line items using the same tenant and requester scope as the parent request."""
+    pr = get_obj(db, user, "purchase_requests", rid)
+    items = data_of(pr).get("items") or []
+    return {"purchase_request_id": pr.id, "items": items, "count": len(items)}
+
+
 @router.post("/purchase-requests/{rid}/items", status_code=201)
 def add_pr_item(rid: int, payload: dict, user=Depends(require_company), db: Session = Depends(get_db)):
     require_write(user, "purchase_requests"); check_license_write(db, user)
@@ -2324,6 +2332,25 @@ def download_document(did: int, user=Depends(require_company), db: Session = Dep
                     media_type=d.get("content_type") or "application/octet-stream",
                     headers={"Content-Disposition":
                              f'attachment; filename="{d.get("filename") or doc.name or "document"}"'})
+
+@router.post("/notifications/mark-all-read")
+def mark_all_notifications_read(user=Depends(require_company), db: Session = Depends(get_db)):
+    """Mark the caller's notifications as read without touching other users' records."""
+    require_read(user, "notifications")
+    rows = all_objs(db, user, "notifications")
+    if user.role not in FULL_ROLES:
+        rows = [row for row in rows
+                if row.assigned_user_id == user.id or row.created_by == user.id]
+    changed = 0
+    for note in rows:
+        if note.status == "unread":
+            note.status = "read"
+            audit(db, user, "mark_read", "notifications", note.id)
+            changed += 1
+    if changed:
+        db.commit()
+    return {"updated": changed}
+
 
 @router.post("/notifications/{nid}/send")
 def send_notification(nid: int, user=Depends(require_company), db: Session = Depends(get_db)):
