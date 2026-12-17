@@ -99,3 +99,10 @@ jobs:
         run: docker build -t nova-procurement-backend:ci ./backend
       - name: Build frontend container
         run: docker build -t nova-procurement-frontend:ci ./frontend
+
+  deploy-shell-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment shell scripts
+        run: bash -n deploy/*.sh
