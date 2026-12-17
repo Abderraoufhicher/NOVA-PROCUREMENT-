@@ -1,7 +1,7 @@
 // API client for the NOVA Procurement backend.
 // Contract: REST JSON under /api, Bearer-token auth, errors as { detail }.
-// Base URL: VITE_API_BASE_URL (default http://localhost:8000). An explicitly
-// empty value means same-origin (self-hosted behind the reverse proxy).
+// Base URL: VITE_API_BASE_URL overrides the default; development uses localhost,
+// while production defaults to same-origin behind the reverse proxy.
 const RAW_BASE = import.meta.env?.VITE_API_BASE_URL;
 export const API_BASE = (RAW_BASE ?? (import.meta.env?.PROD ? '' : 'http://localhost:8000')).replace(/\/$/, '');
 export const API_PREFIX = '/api';
