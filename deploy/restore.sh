@@ -84,6 +84,7 @@ DB_RESTORED=0
 UPLOADS_COMMITTED=0
 cleanup_on_exit() {
   status=$?
+  trap - EXIT INT TERM
   if [ "$STAGED" = "1" ] && [ "$DB_RESTORED" = "0" ] && [ "$UPLOADS_COMMITTED" = "0" ]; then
     echo "[restore] database restore did not complete; removing unused staged uploads"
     run_upload_helper cleanup || echo "[restore] WARNING: staging cleanup failed; inspect uploads volume before retrying." >&2
