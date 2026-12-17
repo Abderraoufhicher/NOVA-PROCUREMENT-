@@ -2319,7 +2319,7 @@ RESOURCE_ALIASES = {
     "stock_levels": "stock_items", "catalogs": "supplier_catalogs",
     "catalog_items": "purchase_catalog", "ap_invoices": "supplier_invoices",
     "ap_receipts": "payments", "warehouse_transfers": "stock_transfers",
-    "write_offs": "stock_writeoffs", "user_groups": "groups",
+    "write_offs": "stock_writeoffs",
 }
 
 def _check_resource(resource):
@@ -2354,6 +2354,24 @@ def list_resource(resource: str, q: str = "", search: str = "", status: str = ""
 @router.post("/resources/{resource}", status_code=201)
 def create_resource(resource: str, payload: dict, user=Depends(require_company), db: Session = Depends(get_db)):
     resource = _check_resource(resource); require_write(user, resource); check_license_write(db, user)
+    payload = dict(payload)
+    parent_specs = {"purchase_request_items": ("purchase_request_id", "purchase_requests"),
+                    "purchase_order_items": ("purchase_order_id", "purchase_orders")}
+    if resource in parent_specs:
+        field, parent_resource = parent_specs[resource]
+        parent_id = payload.get(field) or payload.get("parent_id")
+        parent = find_tenant(db, user, parent_resource, parent_id)
+        if not parent:
+            raise HTTPException(422, f"{field} must reference a record in this company")
+        payload["parent_id"] = parent.id
+    if resource == "approvals":
+        entity = str(payload.get("entity_type") or "").replace("-", "_")
+        entity_resources = {"purchase_request": "purchase_requests", "purchase_order": "purchase_orders",
+                            "tender": "tenders", "contract": "contracts", "invoice": "supplier_invoices",
+                            "write_off": "stock_writeoffs"}
+        target = entity_resources.get(entity)
+        if not target or not find_tenant(db, user, target, payload.get("entity_id")):
+            raise HTTPException(422, "Approval must reference a supported record in this company")
     if resource == "supplier_evaluations":
         payload = dict(payload)
         criteria = payload.get("criteria_scores") or payload.get("scores") or {}
@@ -2372,6 +2390,12 @@ def get_resource(resource: str, rid: int, user=Depends(require_company), db: Ses
 @router.patch("/resources/{resource}/{rid}")
 def update_resource(resource: str, rid: int, payload: dict, user=Depends(require_company), db: Session = Depends(get_db)):
     resource = _check_resource(resource); require_write(user, resource); check_license_write(db, user)
+    if resource in ("purchase_request_items", "purchase_order_items"):
+        parent_field, parent_resource = (("purchase_request_id", "purchase_requests") if resource == "purchase_request_items"
+                                         else ("purchase_order_id", "purchase_orders"))
+        parent_id = payload.get(parent_field) or payload.get("parent_id")
+        if parent_id is not None and not find_tenant(db, user, parent_resource, parent_id):
+            raise HTTPException(422, f"{parent_field} must reference a record in this company")
     obj = get_obj(db, user, resource, rid, check_read=False)
     cols, data = split_payload(payload)
     _validate_refs(db, user, data)
