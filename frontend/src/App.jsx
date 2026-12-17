@@ -437,9 +437,7 @@ function Login() {
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
     try {
-      let data;
-      try { data = await api.post('/auth/login', form, { auth: false }); }
-      catch (err) { if (is404(err)) data = await api.post('/login', form, { auth: false }); else throw err; }
+      const data = await api.post('/auth/login', form, { auth: false });
       onSuccess(data, { email: form.email });
       navigate('/app/dashboard');
     } catch (err) { setError(err); } finally { setBusy(false); }
@@ -490,12 +488,7 @@ function Register({ params }) {
     const payload = { ...form, company: { name: form.company_name, slug: form.slug,
       country: form.country, currency: form.currency, hosting_mode: form.hosting_mode } };
     try {
-      let data;
-      try { data = await api.post('/auth/register', payload, { auth: false }); }
-      catch (err) {
-        if (is404(err)) data = await api.post('/companies/register', payload, { auth: false });
-        else throw err;
-      }
+      const data = await api.post('/auth/register', payload, { auth: false });
       onSuccess(data, { name: form.name, email: form.email, role: 'owner' });
       navigate(`/onboarding?hosting=${form.hosting_mode}`);
     } catch (err) { setError(err); } finally { setBusy(false); }
@@ -1068,12 +1061,8 @@ function RequestDetail({ record, onClose, onChanged }) {
   const id = record.id;
   const items = useFetch(async () => {
     if (Array.isArray(record.items) && record.items.length) return record.items;
-    try {
-      const d = await api.get(`/purchase-requests/${id}/items`);
-      const rows = normalizeList(d); if (rows.length) return rows;
-    } catch { /* fall through to generic child resource */ }
-    const all = await listResource('purchase_request_items').catch(() => []);
-    return all.filter((i) => String(i.purchase_request_id) === String(id));
+    const d = await api.get(`/purchase-requests/${id}/items`);
+    return normalizeList(d);
   }, [id]);
   const history = useFetch(async () => {
     try { return normalizeList(await api.get(`/purchase-requests/${id}/history`)); }
@@ -1842,11 +1831,7 @@ function NotificationsBell() {
   const { rows, reload } = useResource('notifications');
   const unread = rows.filter((n) => n.status === 'unread').length;
   const markAll = async () => {
-    try { await api.post('/notifications/mark-all-read', {}); }
-    catch {
-      await Promise.allSettled(rows.filter((n) => n.status === 'unread')
-        .map((n) => crud('PATCH', 'notifications', { id: n.id, body: { status: 'read' } })));
-    }
+    await api.post('/notifications/mark-all-read', {});
     reload();
   };
   return (
@@ -1983,7 +1968,7 @@ export default function App() {
     setTimeout(() => setToastMsg(null), 4200);
   }, []);
   const signOut = useCallback(async () => {
-    try { await api.post('/auth/logout', {}); } catch { /* local sign-out regardless */ }
+    // Local JWT sessions are stateless; clear the client session (no /auth/logout route).
     setToken(null); setUser(null); setCompany(null);
     try { localStorage.removeItem(USER_KEY); } catch { /* noop */ }
     navigate('/');
