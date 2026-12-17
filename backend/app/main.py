@@ -110,7 +110,9 @@ def user_out(u, company=None):
     return {"id": u.id, "email": u.email, "name": u.name, "role": u.role,
             "role_label": ROLE_LABELS.get(u.role, u.role), "status": u.status,
             "company_id": u.company_id, "department_id": u.department_id,
-            "branch_id": u.branch_id,
+            "branch_id": u.branch_id, "phone": getattr(u, "phone", "") or "",
+            "job_title": getattr(u, "job_title", "") or "",
+            "email_notifications": (json.loads(getattr(u, "profile_settings", "{}") or "{}").get("email_notifications", True)),
             "company": company_out(company) if company else None}
 
 def license_status(c):
@@ -605,7 +607,7 @@ def me(user=Depends(current_user), db: Session = Depends(get_db)):
 @router.patch("/me")
 @router.patch("/auth/me")
 def update_me(payload: dict, user=Depends(current_user), db: Session = Depends(get_db)):
-    if any(k in payload for k in ("role", "company_id", "status")):
+    if any(k in payload for k in ("role", "company_id", "status", "department_id", "branch_id")):
         raise HTTPException(403, "Profile updates cannot change role, company, or account status")
     if "email" in payload:
         email = str(payload["email"] or "").strip().lower()
@@ -616,6 +618,17 @@ def update_me(payload: dict, user=Depends(current_user), db: Session = Depends(g
         user.email = email
     if "name" in payload:
         user.name = str(payload["name"] or "").strip()[:255]
+    if "phone" in payload:
+        user.phone = str(payload["phone"] or "").strip()[:50]
+    if "job_title" in payload:
+        user.job_title = str(payload["job_title"] or "").strip()[:255]
+    if "email_notifications" in payload:
+        try:
+            preferences = json.loads(user.profile_settings or "{}")
+        except Exception:
+            preferences = {}
+        preferences["email_notifications"] = bool(payload["email_notifications"])
+        user.profile_settings = json.dumps(preferences)
     db.commit(); db.refresh(user)
     return user_out(user, get_company(db, user) if user.company_id else None)
 
@@ -646,6 +659,14 @@ def update_company(payload: dict, user=Depends(require_company), db: Session = D
             if f == "hosting_mode" and payload[f] not in ("cloud", "self_hosted"):
                 raise HTTPException(422, "hosting_mode must be cloud or self_hosted")
             setattr(c, f, payload[f])
+    if "slug" in payload:
+        new_slug = slugify(payload["slug"])
+        if not new_slug or new_slug in RESERVED_SLUGS:
+            raise HTTPException(422, "Invalid or reserved company slug")
+        conflict = db.query(Company).filter(Company.slug == new_slug, Company.id != c.id).first()
+        if conflict:
+            raise HTTPException(409, "Company slug already taken")
+        c.slug = new_slug
     if "settings" in payload:
         merged = c.settings_dict(); merged.update(payload["settings"] or {})
         c.settings = json.dumps(merged)
