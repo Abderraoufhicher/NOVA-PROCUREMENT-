@@ -808,6 +808,7 @@ const ENTRIES = {
   view_contracts_sub: ["Agreements, values and expiry tracking", "الاتفاقيات والقيم وتتبع الانتهاء", "Accords, valeurs et suivi d’expiration"],
   view_dashboard: ["Dashboard", "لوحة القيادة", "Tableau de bord"],
   view_developer: ["Developer workspace", "مساحة تطوير الشركة", "Espace développeur"],
+  view_developer_sub: ["Propose and approve company-specific interface changes", "اقتراح واعتماد تغييرات واجهة الشركة", "Proposer et approuver les changements d’interface de l’entreprise"],
   view_dashboard_sub: ["KPIs, queues and spend at a glance", "المؤشرات والقوائم والإنفاق في لمحة", "Indicateurs, files et dépenses en un coup d’œil"],
   view_documents: ["Documents", "المستندات", "Documents"],
   view_documents_sub: ["Contracts, invoices and attachments", "العقود والفواتير والمرفقات", "Contrats, factures et pièces jointes"],
