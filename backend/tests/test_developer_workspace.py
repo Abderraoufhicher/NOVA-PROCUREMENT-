@@ -4,7 +4,8 @@ def proposal(label="My Dashboard"):
     return {"navigation": [{"view": "dashboard", "label": label, "visible": True, "order": 0}],
             "modules": [{"key": "asset_register", "name": "Asset Register",
                          "description": "Company-only asset tracking",
-                         "fields": [{"key": "asset_name", "label": "Asset name", "type": "text", "required": True}]}],
+                         "fields": [{"key": "asset_name", "label": "Asset name", "type": "text", "required": True},
+                                    {"key": "purchase_date", "label": "Purchase date", "type": "date", "required": False}]}],
             "theme": {"accent": "#123456", "logo_text": "ACME"}}
 
 def test_owner_approval_is_required_and_publishes_only_within_company(client):
