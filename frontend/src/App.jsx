@@ -38,21 +38,14 @@ const qs = (params = {}) => {
   for (const [k, v] of Object.entries(params)) if (v !== '' && v != null) p.set(k, v);
   const s = p.toString(); return s ? `?${s}` : '';
 };
-// Generic CRUD against /api/<kebab-resource>, with a snake_case fallback path
-// for backends that expose the raw resource name.
+// Generic CRUD is served by the backend's canonical /resources router.
 async function crud(method, resource, { id, body, params } = {}) {
-  const paths = [endpointFor(resource), `/${resource}`];
-  let lastErr;
-  for (const base of paths) {
-    try {
-      const path = `${base}${id != null ? `/${id}` : ''}${method === 'GET' ? qs(params) : ''}`;
-      if (method === 'GET') return await api.get(path);
-      if (method === 'POST') return await api.post(path, body);
-      if (method === 'PATCH') return await api.patch(path, body);
-      if (method === 'DELETE') return await api.del(path);
-    } catch (e) { lastErr = e; if (!is404(e)) throw e; }
-  }
-  throw lastErr;
+  const path = `${endpointFor(resource)}${id != null ? `/${id}` : ''}${method === 'GET' ? qs(params) : ''}`;
+  if (method === 'GET') return api.get(path);
+  if (method === 'POST') return api.post(path, body);
+  if (method === 'PATCH') return api.patch(path, body);
+  if (method === 'DELETE') return api.del(path);
+  throw new Error(`Unsupported CRUD method: ${method}`);
 }
 const listResource = async (resource, params) => normalizeList(await crud('GET', resource, { params }));
 // Domain action: POST /api/<resource>/<id>/<action>; fall back to a status PATCH.
@@ -65,7 +58,7 @@ const ACTION_STATUS = { approve: 'approved', reject: 'rejected', submit_request:
   approve_write_off: 'approved', complete_count: 'completed' };
 async function domainAction(resource, id, action, body = {}) {
   const kebab = action.replace(/_/g, '-');
-  try { return await api.post(`${endpointFor(resource)}/${id}/${kebab}`, body); }
+  try { return await api.post(`/${resource.replace(/_/g, '-')}/${id}/${kebab}`, body); }
   catch (e) {
     if (is404(e) && ACTION_STATUS[action]) {
       return crud('PATCH', resource, { id, body: { status: ACTION_STATUS[action], ...body } });
@@ -339,19 +332,29 @@ function Landing() {
 }
 
 // ---------- Auth ----------
+const SSO_TRANSACTION_KEY = 'nova_procurement_oidc_transaction';
 function SsoButton() {
   const { t } = useCtx();
-  const [url, setUrl] = useState(null);
+  const [transaction, setTransaction] = useState(null);
   useEffect(() => {
     let alive = true;
-    api.get('/identity/config', { auth: false })
-      .then((cfg) => { if (alive) setUrl(identityLaunchUrl(cfg)); })
+    const redirectUri = `${window.location.origin}${window.location.pathname}#/auth/sso/callback`;
+    api.get(`/identity/config?redirect_uri=${encodeURIComponent(redirectUri)}`, { auth: false })
+      .then((cfg) => { if (alive && cfg?.enabled && cfg?.launch_url) setTransaction(cfg); })
       .catch(() => { /* SSO simply not offered when unconfigured */ });
     return () => { alive = false; };
   }, []);
-  if (!url) return null;
+  if (!transaction) return null;
   return <button type="button" className="btn btn-outline btn-block"
-    onClick={() => { window.location.href = url; }}>{t('ssoSignIn')}</button>;
+    onClick={() => {
+      try {
+        sessionStorage.setItem(SSO_TRANSACTION_KEY, JSON.stringify({
+          state: transaction.state, nonce: transaction.nonce,
+          code_verifier: transaction.code_verifier, redirect_uri: transaction.redirect_uri,
+        }));
+        window.location.assign(transaction.launch_url);
+      } catch { /* browser storage unavailable: stay on the login screen */ }
+    }}>{t('ssoSignIn')}</button>;
 }
 function AuthShell({ title, sub, children }) {
   return (
@@ -481,8 +484,9 @@ function Onboarding({ params }) {
     const payload = { ...form, approval_levels: Number(form.approval_levels) || 1,
       invites: form.invite_emails.split(',').map((s) => s.trim()).filter(Boolean) };
     try {
-      try { await api.post('/onboarding', payload); }
-      catch (e) { if (is404(e)) await api.patch('/settings', payload); else throw e; }
+      await api.patch('/company', { hosting_mode: payload.hosting_mode, currency: payload.currency,
+        settings: { industry: payload.industry, team_size: payload.team_size, approval_levels: payload.approval_levels } });
+      for (const email of payload.invites) await api.post('/user-invites', { email, role: 'requester' });
       toast(t('setupSaved')); navigate('/app/dashboard');
     } catch (e) {
       if (isDown(e)) { toast(t('localDraft')); navigate('/app/dashboard'); }
@@ -527,13 +531,25 @@ function SsoCallback({ params }) {
   const onSuccess = useAuthSuccess();
   const [error, setError] = useState(null);
   useEffect(() => {
-    const code = params.get('code'); const token = params.get('token') || params.get('access_token');
+    const code = params.get('code');
+    const returnedState = params.get('state');
+    const providerError = params.get('error');
     (async () => {
       try {
-        if (token) { onSuccess({ access_token: token }); navigate('/app/dashboard'); return; }
-        const data = await api.post('/identity/callback', { code }, { auth: false });
-        onSuccess(data); navigate('/app/dashboard');
-      } catch { setError(new Error(t('ssoFailed'))); }
+        if (providerError) throw new Error(params.get('error_description') || providerError);
+        const raw = sessionStorage.getItem(SSO_TRANSACTION_KEY);
+        sessionStorage.removeItem(SSO_TRANSACTION_KEY);
+        const tx = raw ? JSON.parse(raw) : null;
+        if (!tx || !code || !returnedState || returnedState !== tx.state ||
+            !tx.nonce || !tx.code_verifier || !tx.redirect_uri) {
+          throw new Error('Invalid or expired SSO transaction. Please sign in again.');
+        }
+        const data = await api.post('/auth/sso/callback', {
+          code, state: returnedState, nonce: tx.nonce,
+          code_verifier: tx.code_verifier, redirect_uri: tx.redirect_uri,
+        }, { auth: false });
+        onSuccess(data); navigate(data?.pending ? '/pending' : '/app/dashboard');
+      } catch (err) { setError(new Error(err?.message || t('ssoFailed'))); }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1574,13 +1590,13 @@ function OrgSettings() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      for (const path of ['/settings', '/organization', '/company']) {
+      for (const path of ['/company']) {
         try {
           const d = await api.get(path);
           const org = d?.organization || d?.company || d;
           if (alive && org && typeof org === 'object') {
             setForm((f) => ({ ...f, ...Object.fromEntries(
-              Object.entries(org).filter(([k]) => k in f)) }));
+              Object.entries(org).filter(([k]) => k in f)), ...(org.settings || {}) }));
           }
           return;
         } catch { /* try next shape */ }
@@ -1594,9 +1610,13 @@ function OrgSettings() {
     const payload = { ...form, approval_threshold: form.approval_threshold === ''
       ? undefined : Number(form.approval_threshold) };
     try {
-      try { await api.patch('/settings', payload); }
-      catch (err) { if (is404(err)) await api.patch('/organization', payload); else throw err; }
-      setCompany({ ...(company || {}), ...form }); toast(t('saved'));
+      const { tax_number, address, phone, website, approval_threshold, industry, team_size, ...rest } = payload;
+      const saved = await api.patch('/company', {
+        name: rest.name, currency: rest.currency, country: rest.country,
+        hosting_mode: rest.hosting_mode,
+        settings: { tax_number, address, phone, website, approval_threshold, industry, team_size },
+      });
+      setCompany(saved); toast(t('saved'));
     } catch (err) { setError(err); } finally { setBusy(false); }
   };
   return (
@@ -1630,9 +1650,8 @@ function ProfileSettings() {
   const save = async (e) => {
     e.preventDefault(); setError(null);
     try {
-      try { await api.patch('/auth/me', { ...form, email_notifications: emailNotif }); }
-      catch (err) { if (is404(err)) await api.patch('/users/me', form); else throw err; }
-      const next = { ...user, ...form }; setUser(next);
+      const saved = await api.patch('/auth/me', { name: form.name, email: form.email });
+      const next = { ...user, ...saved }; setUser(next);
       try { localStorage.setItem(USER_KEY, JSON.stringify(next)); } catch { /* noop */ }
       toast(t('saved'));
     } catch (err) { setError(err); }
