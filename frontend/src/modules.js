@@ -22,6 +22,7 @@ export const VIEW_PERMISSIONS = {
   partners: 'partners.read', contracts: 'contracts.read', analytics: 'analytics.read',
   inventory: 'inventory.read', catalogs: 'catalogs.read',
   'purchase-requests': 'purchase_requests.read', 'purchase-orders': 'purchase_orders.read',
+  developer: '*',
   payables: 'payables.read', projects: 'projects.read', assets: 'assets.read',
   warehouses: 'warehouses.read', documents: 'documents.read', messages: '*',
   import: 'import.run', settings: 'settings.read',
@@ -283,7 +284,7 @@ export const GROUPS = [
 ];
 export const VIEWS = ['dashboard', 'purchase-requests', 'purchase-orders', 'tenders', 'tasks',
   'partners', 'contracts', 'analytics', 'inventory', 'catalogs', 'payables', 'projects',
-  'assets', 'warehouses', 'documents', 'messages', 'import', 'settings'];
+  'assets', 'warehouses', 'documents', 'messages', 'import', 'settings', 'developer'];
 export const VIEW_TABS = {
   tenders: ['tenders', 'bids'],
   partners: ['partners', 'partner_contacts', 'partner_evaluations', 'contracts'],

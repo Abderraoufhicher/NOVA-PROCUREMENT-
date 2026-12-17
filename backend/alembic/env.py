@@ -6,6 +6,7 @@ from alembic import context
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.db import Base  # noqa: E402
 from app import models  # noqa: F401,E402
+from app import developer_models  # noqa: F401,E402
 
 config = context.config
 if config.config_file_name:

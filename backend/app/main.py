@@ -102,7 +102,7 @@ def company_out(c):
     return {"id": c.id, "name": c.name, "slug": c.slug, "hosting_mode": c.hosting_mode,
             "plan": c.plan, "entitlements": c.entitlements_list(), "currency": c.currency,
             "country": c.country, "timezone": c.timezone, "status": c.status,
-            "settings": c.settings_dict(),
+            "settings": c.settings_dict(), "owner_user_id": c.owner_user_id,
             "license_expires_at": c.license_expires_at.isoformat() if c.license_expires_at else None,
             "license_status": license_status(c)}
 
@@ -156,6 +156,12 @@ def require_company(user=Depends(current_user), db: Session = Depends(get_db)):
 
 def get_company(db, user):
     return db.query(Company).filter(Company.id == user.company_id).first()
+
+def require_company_owner(db, user):
+    company = get_company(db, user)
+    if not company or company.owner_user_id != user.id:
+        raise HTTPException(403, "Only the registered company owner can change company interface settings")
+    return company
 
 def check_license_write(db, user):
     # No data lock: reads/exports always work; only writes stop after grace.
@@ -479,6 +485,7 @@ def register(payload: dict, request: Request, db: Session = Depends(get_db)):
     user = User(company_id=company.id, email=email, name=payload.get("name", ""),
                 password_hash=hash_password(password), role="admin", status="active")
     db.add(user); db.flush()
+    company.owner_user_id = user.id
     audit(db, user, "register", "companies", company.id)
     db.commit(); db.refresh(user)
     return auth_payload(user, company)
@@ -766,6 +773,14 @@ def update_user(uid: int, payload: dict, user=Depends(require_company), db: Sess
         raise HTTPException(403, "Only Admin can update users")
     u = db.query(User).filter(User.id == uid, User.company_id == user.company_id).first()
     if not u: raise HTTPException(404, "user not found")
+    company = get_company(db, user)
+    if u.id == company.owner_user_id:
+        if user.id != company.owner_user_id:
+            raise HTTPException(403, "Only the company owner can manage the owner account")
+        if "role" in payload and normalize_role(payload["role"]) != "admin":
+            raise HTTPException(403, "The company owner account must retain Admin access")
+        if "status" in payload and payload["status"] != "active":
+            raise HTTPException(403, "The company owner account cannot be disabled")
     if "role" in payload:
         role = normalize_role(payload["role"])
         if not role: raise HTTPException(422, "Invalid role")
@@ -782,6 +797,8 @@ def delete_user(uid: int, user=Depends(require_company), db: Session = Depends(g
         raise HTTPException(403, "Only Admin can delete users")
     u = db.query(User).filter(User.id == uid, User.company_id == user.company_id).first()
     if not u: raise HTTPException(404, "user not found")
+    if u.id == get_company(db, user).owner_user_id:
+        raise HTTPException(403, "The company owner account cannot be deleted")
     if u.id == user.id: raise HTTPException(422, "Cannot delete yourself")
     audit(db, user, "delete", "users", u.id); db.delete(u); db.commit()
     return {"deleted": True, "id": uid}
@@ -2410,6 +2427,7 @@ def list_resource(resource: str, q: str = "", search: str = "", status: str = ""
 @router.post("/resources/{resource}", status_code=201)
 def create_resource(resource: str, payload: dict, user=Depends(require_company), db: Session = Depends(get_db)):
     resource = _check_resource(resource); require_write(user, resource); check_license_write(db, user)
+    if resource == "module_field_settings": require_company_owner(db, user)
     payload = dict(payload)
     parent_specs = {"purchase_request_items": ("purchase_request_id", "purchase_requests"),
                     "purchase_order_items": ("purchase_order_id", "purchase_orders")}
@@ -2446,6 +2464,7 @@ def get_resource(resource: str, rid: int, user=Depends(require_company), db: Ses
 @router.patch("/resources/{resource}/{rid}")
 def update_resource(resource: str, rid: int, payload: dict, user=Depends(require_company), db: Session = Depends(get_db)):
     resource = _check_resource(resource); require_write(user, resource); check_license_write(db, user)
+    if resource == "module_field_settings": require_company_owner(db, user)
     if resource in ("purchase_request_items", "purchase_order_items"):
         parent_field, parent_resource = (("purchase_request_id", "purchase_requests") if resource == "purchase_request_items"
                                          else ("purchase_order_id", "purchase_orders"))
@@ -2473,6 +2492,7 @@ def update_resource(resource: str, rid: int, payload: dict, user=Depends(require
 @router.delete("/resources/{resource}/{rid}")
 def delete_resource(resource: str, rid: int, user=Depends(require_company), db: Session = Depends(get_db)):
     resource = _check_resource(resource); require_write(user, resource); check_license_write(db, user)
+    if resource == "module_field_settings": require_company_owner(db, user)
     obj = get_obj(db, user, resource, rid, check_read=False)
     audit(db, user, "delete", resource, obj.id)
     if resource == "documents":
@@ -2482,6 +2502,10 @@ def delete_resource(resource: str, rid: int, user=Depends(require_company), db: 
     return {"deleted": True, "id": rid, "resource": resource}
 
 app.include_router(router)
+
+# Company-scoped Developer workspace; imported after auth dependencies are defined.
+from .developer import router as developer_router
+app.include_router(developer_router)
 
 @app.on_event("startup")
 def _startup():

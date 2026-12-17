@@ -123,10 +123,12 @@ def test_rbac_matrix(client):
                              "role": "requester"}).status_code == 403
     assert client.patch("/api/company", headers=auth(pur_tok),
                         json={"name": "no"}).status_code == 403
-    # module-field-settings admin/full only
+    # UI field settings are owner-only; role elevation does not grant owner approval.
     assert client.post("/api/resources/module-field-settings", headers=auth(pur_tok),
                        json={"name": "f"}).status_code == 403
     assert client.post("/api/resources/module-field-settings", headers=auth(full_tok),
+                       json={"name": "f"}).status_code == 403
+    assert client.post("/api/resources/module-field-settings", headers=auth(t),
                        json={"name": "f"}).status_code == 201
 
 def _setup_people(client):
