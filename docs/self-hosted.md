@@ -1,0 +1,22 @@
+# Self-hosted — NOVA Procurement
+
+Customer infrastructure, customer data. Requirements: Docker + Compose,
+a domain pointing at the host (or `localhost` for trials).
+
+```bash
+deploy/install.sh procurement.example.com   # generates .env (chmod 600), builds, migrates, starts
+```
+
+Stack (`docker-compose.yml`): Caddy (TLS via ACME for real domains) →
+frontend (static SPA) and backend (FastAPI, `/api/*`) → PostgreSQL 16
+(named volume, never published). The frontend is built same-origin
+(empty `VITE_API_BASE_URL`), so there is no CORS surface in production.
+
+Operations: `deploy/backup.sh` (pg_dump + uploads, checksums, retention —
+copy backups off-server and encrypt), `deploy/restore.sh`,
+`deploy/upgrade.sh [ref]` (backup → build → migrate → health check),
+`deploy/rollback.sh`. Set strong `POSTGRES_PASSWORD`, `JWT_SECRET` and
+`LICENSE_SIGNING_SECRET` in `.env`; never commit `.env`. Optional:
+NOVA Identity SSO (`IDENTITY_*`) and SMTP (`SMTP_*`) — see
+identity-integration.md and integrations.md. License expiry never locks
+data (see data-ownership.md).

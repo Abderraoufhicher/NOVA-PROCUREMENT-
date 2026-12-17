@@ -1,0 +1,38 @@
+# NOVA Procurement reverse proxy.
+# DOMAIN comes from .env. For a real public domain Caddy obtains and
+# renews TLS certificates automatically (ACME). For DOMAIN=localhost it
+# serves plain HTTP / local certificates for trials.
+{
+	email {$ACME_EMAIL:}
+}
+
+{$DOMAIN:localhost} {
+	encode gzip
+
+	# API -> FastAPI backend (health endpoints included)
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+	handle /health {
+		reverse_proxy backend:8000
+	}
+	handle /ready {
+		reverse_proxy backend:8000
+	}
+
+	# Everything else -> static SPA
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

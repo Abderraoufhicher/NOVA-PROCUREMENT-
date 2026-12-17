@@ -1,0 +1,46 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dev dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+      - name: Backend tests
+        working-directory: backend
+        run: python -m pytest tests -q
+      - name: Alembic upgrade/downgrade check
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:///./ci_migrations.db
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for frontend
+        id: fe
+        run: |
+          if [ -f frontend/package.json ]; then echo "present=true" >> "$GITHUB_OUTPUT";
+          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No frontend yet; skipping."; fi
+      - uses: actions/setup-node@v4
+        if: steps.fe.outputs.present == 'true'
+        with:
+          node-version: "20"
+      - name: Frontend install, test and build
+        if: steps.fe.outputs.present == 'true'
+        working-directory: frontend
+        run: |
+          npm ci || npm install
+          npm test --if-present
+          npm run build --if-present
