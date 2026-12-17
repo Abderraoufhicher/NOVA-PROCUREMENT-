@@ -1936,7 +1936,7 @@ export default function App() {
   if (head === 'login') page = <Login />;
   else if (head === 'register') page = <Register params={route.params} />;
   else if (head === 'onboarding') page = <Onboarding params={route.params} />;
-  else if (head === 'sso-callback') page = <SsoCallback params={route.params} />;
+  else if (head === 'sso-callback' || (head === 'auth' && sub === 'sso' && route.parts[2] === 'callback')) page = <SsoCallback params={route.params} />;
   else if (head === 'app') {
     page = (user || getToken()) ? <AppShell view={sub || 'dashboard'} /> : <Login />;
   } else page = <Landing />;
