@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from .config import (ROLES, ROLE_LABELS, normalize_role, READ_ONLY_ROLES, ADMIN_ROLES,
                      FULL_ROLES, SENSITIVE_ROLES, PLANS, RESERVED_SLUGS, CORS_ORIGINS,
-                     AUTH_RATE_LIMIT, MAX_UPLOAD_BYTES, LICENSE_GRACE_DAYS,
+                     AUTH_RATE_LIMIT, MAX_UPLOAD_BYTES, LICENSE_GRACE_DAYS, APP_ENV, validate_production_config,
                      SMTP_HOST, SMTP_PORT, SMTP_FROM, PRODUCT_CATALOG_ENTRY, identity_config)
 from .db import get_db, Base, engine
 from .models import (Company, User, AuditLog, DocumentBlob, RESOURCES, RESOURCE_MODELS,
@@ -516,6 +516,7 @@ def sso_config(redirect_uri: str = ""):
             "code_challenge_method": "S256", "state": state, "nonce": nonce,
             "redirect_uri": redirect_uri}
 
+@router.post("/identity/callback")
 @router.post("/auth/sso/callback")
 def sso_callback(payload: dict, request: Request, db: Session = Depends(get_db)):
     cfg = identity_config()
@@ -527,12 +528,14 @@ def sso_callback(payload: dict, request: Request, db: Session = Depends(get_db))
         raise HTTPException(400, "redirect_uri is not in the allowlist")
     if not payload.get("code") or not payload.get("code_verifier"):
         raise HTTPException(422, "code and code_verifier are required")
+    if not payload.get("state") or not payload.get("nonce"):
+        raise HTTPException(422, "state and nonce are required for the SSO callback")
     try:
         tokens = idp.exchange_code(payload["code"], payload["code_verifier"], redirect_uri, cfg)
         id_token = tokens.get("id_token")
         if not id_token:
             raise idp.IdentityInvalid("Identity returned no ID token")
-        claims = idp.validate_rs256(id_token, cfg, expected_nonce=payload.get("nonce") or payload.get("expected_nonce"))
+        claims = idp.validate_rs256(id_token, cfg, expected_nonce=payload["nonce"])
         if tokens.get("access_token") and tokens["access_token"] != id_token and tokens["access_token"].count(".") == 2:
             idp.validate_rs256(tokens["access_token"], cfg)
     except idp.IdentityUnavailable as e:
@@ -583,12 +586,41 @@ def sso_logout(payload: dict):
     return {"revoked": True, "local_only": False}
 
 @router.get("/me")
+@router.get("/me")
 @router.get("/auth/me")
 def me(user=Depends(current_user), db: Session = Depends(get_db)):
     company = get_company(db, user) if user.company_id else None
     return {**user_out(user, company), "roles": ROLES,
             "role_labels": {r: ROLE_LABELS[r] for r in ROLES},
             "pending": user.company_id is None}
+
+@router.patch("/me")
+@router.patch("/auth/me")
+def update_me(payload: dict, user=Depends(current_user), db: Session = Depends(get_db)):
+    if any(k in payload for k in ("role", "company_id", "status")):
+        raise HTTPException(403, "Profile updates cannot change role, company, or account status")
+    if "email" in payload:
+        email = str(payload["email"] or "").strip().lower()
+        if not email or "@" not in email:
+            raise HTTPException(422, "A valid email is required")
+        if db.query(User).filter(User.email == email, User.id != user.id).first():
+            raise HTTPException(409, "Email is already in use")
+        user.email = email
+    if "name" in payload:
+        user.name = str(payload["name"] or "").strip()[:255]
+    db.commit(); db.refresh(user)
+    return user_out(user, get_company(db, user) if user.company_id else None)
+
+@router.post("/auth/change-password")
+def change_password(payload: dict, user=Depends(current_user), db: Session = Depends(get_db)):
+    if not verify_password(payload.get("current_password") or "", user.password_hash):
+        raise HTTPException(400, "Current password is incorrect")
+    new_password = payload.get("new_password") or ""
+    if len(new_password) < 12:
+        raise HTTPException(422, "New password must be at least 12 characters")
+    user.password_hash = hash_password(new_password)
+    db.commit()
+    return {"changed": True}
 
 # ---------- company / license / users ----------
 @router.get("/company")
@@ -2282,8 +2314,17 @@ def send_notification(nid: int, user=Depends(require_company), db: Session = Dep
     return out
 
 # ---------- generic tenant CRUD ----------
+RESOURCE_ALIASES = {
+    "bids": "tender_bids", "partner_evaluations": "supplier_evaluations",
+    "stock_levels": "stock_items", "catalogs": "supplier_catalogs",
+    "catalog_items": "purchase_catalog", "ap_invoices": "supplier_invoices",
+    "ap_receipts": "payments", "warehouse_transfers": "stock_transfers",
+    "write_offs": "stock_writeoffs", "user_groups": "groups",
+}
+
 def _check_resource(resource):
     resource = norm_resource(resource)
+    resource = RESOURCE_ALIASES.get(resource, resource)
     if resource not in RESOURCES:
         raise HTTPException(404, f"Unknown resource {resource!r}")
     return resource
@@ -2362,4 +2403,5 @@ app.include_router(router)
 
 @app.on_event("startup")
 def _startup():
-    Base.metadata.create_all(bind=engine)
+    # Alembic is the only schema authority; never mutate a live tenant database at boot.
+    validate_production_config()
