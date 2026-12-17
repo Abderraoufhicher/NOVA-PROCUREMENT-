@@ -24,7 +24,7 @@ echo "[backup] dumping database '$DB' -> $OUT"
 docker compose exec -T db pg_dump -U "$USER_NAME" -d "$DB" --clean --if-exists | gzip -9 > "$OUT.tmp"
 gzip -t "$OUT.tmp"
 mv "$OUT.tmp" "$OUT"
-sha256sum "$OUT" > "$OUT.sha256"
+(cd "$BACKUP_PATH" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 
 echo "[backup] archiving uploads volume"
 docker compose run --rm -T --no-deps \
@@ -32,7 +32,7 @@ docker compose run --rm -T --no-deps \
   --entrypoint sh backend -c "tar -czf '/backup/uploads-$STAMP.tar.gz.tmp' -C /app/uploads ."
 mv "$UPLOADS.tmp" "$UPLOADS"
 tar -tzf "$UPLOADS" >/dev/null
-sha256sum "$UPLOADS" > "$UPLOADS.sha256"
+(cd "$BACKUP_PATH" && sha256sum "$(basename "$UPLOADS")" > "$(basename "$UPLOADS").sha256")
 
 echo "[backup] pruning backups older than $RETENTION_DAYS days"
 find "$BACKUP_PATH" -type f \( -name 'nova-procurement-*.sql.gz*' -o -name 'uploads-*.tar.gz*' \) -mtime "+$RETENTION_DAYS" -delete
