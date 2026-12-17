@@ -34,6 +34,10 @@ if [ "$RESTORE_UPLOADS" = "1" ]; then
     echo "[restore] WARNING: no uploads checksum sidecar; integrity is not independently verified." >&2
   fi
   tar -tzf "$UPLOADS" >/dev/null
+  if ! tar -tvzf "$UPLOADS" | awk 'substr($0,1,1) !~ /^[-d]$/ { bad=1 } END { exit bad }'; then
+    echo "Uploads archive contains links or special files; refusing unsafe extraction." >&2
+    exit 1
+  fi
   FIRST_ENTRY="$(tar -tzf "$UPLOADS" | sed -n '1p')"
   [ -n "$FIRST_ENTRY" ] || { echo "Uploads archive is empty; refusing restore." >&2; exit 1; }
   STRIP_COMPONENTS=0
