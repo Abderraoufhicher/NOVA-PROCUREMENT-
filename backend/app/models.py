@@ -6,7 +6,7 @@ independent NOVA products. Every domain row carries company_id; all queries
 are scoped to the caller's company (cross-tenant access is 404)."""
 import json
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, DateTime, Numeric, LargeBinary, UniqueConstraint, Index
+from sqlalchemy import Column, Integer, String, Text, DateTime, Numeric, LargeBinary, UniqueConstraint, Index, ForeignKey
 from .db import Base
 
 def now():
