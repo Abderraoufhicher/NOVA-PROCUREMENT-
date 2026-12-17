@@ -157,6 +157,12 @@ def require_company(user=Depends(current_user), db: Session = Depends(get_db)):
 def get_company(db, user):
     return db.query(Company).filter(Company.id == user.company_id).first()
 
+def require_company_owner(db, user):
+    company = get_company(db, user)
+    if not company or company.owner_user_id != user.id:
+        raise HTTPException(403, "Only the registered company owner can change company interface settings")
+    return company
+
 def check_license_write(db, user):
     # No data lock: reads/exports always work; only writes stop after grace.
     c = get_company(db, user)
@@ -2421,6 +2427,7 @@ def list_resource(resource: str, q: str = "", search: str = "", status: str = ""
 @router.post("/resources/{resource}", status_code=201)
 def create_resource(resource: str, payload: dict, user=Depends(require_company), db: Session = Depends(get_db)):
     resource = _check_resource(resource); require_write(user, resource); check_license_write(db, user)
+    if resource == "module_field_settings": require_company_owner(db, user)
     payload = dict(payload)
     parent_specs = {"purchase_request_items": ("purchase_request_id", "purchase_requests"),
                     "purchase_order_items": ("purchase_order_id", "purchase_orders")}
@@ -2457,6 +2464,7 @@ def get_resource(resource: str, rid: int, user=Depends(require_company), db: Ses
 @router.patch("/resources/{resource}/{rid}")
 def update_resource(resource: str, rid: int, payload: dict, user=Depends(require_company), db: Session = Depends(get_db)):
     resource = _check_resource(resource); require_write(user, resource); check_license_write(db, user)
+    if resource == "module_field_settings": require_company_owner(db, user)
     if resource in ("purchase_request_items", "purchase_order_items"):
         parent_field, parent_resource = (("purchase_request_id", "purchase_requests") if resource == "purchase_request_items"
                                          else ("purchase_order_id", "purchase_orders"))
@@ -2484,6 +2492,7 @@ def update_resource(resource: str, rid: int, payload: dict, user=Depends(require
 @router.delete("/resources/{resource}/{rid}")
 def delete_resource(resource: str, rid: int, user=Depends(require_company), db: Session = Depends(get_db)):
     resource = _check_resource(resource); require_write(user, resource); check_license_write(db, user)
+    if resource == "module_field_settings": require_company_owner(db, user)
     obj = get_obj(db, user, resource, rid, check_read=False)
     audit(db, user, "delete", resource, obj.id)
     if resource == "documents":
