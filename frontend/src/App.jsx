@@ -526,6 +526,14 @@ function Onboarding({ params }) {
     </AuthShell>
   );
 }
+function PendingAccess() {
+  const { t } = useCtx();
+  return <AuthShell title={t('brand')} sub="Your NOVA Identity account is verified, but a company administrator must assign your company and role before you can access procurement data.">
+    <p className="muted">No company membership or permissions were granted automatically.</p>
+    <button className="btn btn-primary btn-block" onClick={() => navigate('/login')}>{t('signIn')}</button>
+  </AuthShell>;
+}
+
 function SsoCallback({ params }) {
   const { t } = useCtx();
   const onSuccess = useAuthSuccess();
@@ -1612,7 +1620,7 @@ function OrgSettings() {
     try {
       const { tax_number, address, phone, website, approval_threshold, industry, team_size, ...rest } = payload;
       const saved = await api.patch('/company', {
-        name: rest.name, currency: rest.currency, country: rest.country,
+        name: rest.name, slug: rest.slug, currency: rest.currency, country: rest.country,
         hosting_mode: rest.hosting_mode,
         settings: { tax_number, address, phone, website, approval_threshold, industry, team_size },
       });
@@ -1650,7 +1658,7 @@ function ProfileSettings() {
   const save = async (e) => {
     e.preventDefault(); setError(null);
     try {
-      const saved = await api.patch('/auth/me', { name: form.name, email: form.email });
+      const saved = await api.patch('/auth/me', { ...form, email_notifications: emailNotif });
       const next = { ...user, ...saved }; setUser(next);
       try { localStorage.setItem(USER_KEY, JSON.stringify(next)); } catch { /* noop */ }
       toast(t('saved'));
@@ -1935,6 +1943,7 @@ export default function App() {
   let page;
   if (head === 'login') page = <Login />;
   else if (head === 'register') page = <Register params={route.params} />;
+  else if (head === 'pending') page = <PendingAccess />;
   else if (head === 'onboarding') page = <Onboarding params={route.params} />;
   else if (head === 'sso-callback' || (head === 'auth' && sub === 'sso' && route.parts[2] === 'callback')) page = <SsoCallback params={route.params} />;
   else if (head === 'app') {
