@@ -6,10 +6,15 @@ def test_profile_update_password_and_company_settings(client):
     headers = auth(account["token"])
 
     profile = client.patch("/api/auth/me", headers=headers,
-                           json={"name": "Updated Owner", "email": "updated-owner@example.com"})
+                           json={"name": "Updated Owner", "email": "updated-owner@example.com",
+                                 "phone": "+971500000000", "job_title": "Buyer",
+                                 "email_notifications": False})
     assert profile.status_code == 200, profile.text
     assert profile.json()["name"] == "Updated Owner"
     assert profile.json()["email"] == "updated-owner@example.com"
+    assert profile.json()["phone"] == "+971500000000"
+    assert profile.json()["job_title"] == "Buyer"
+    assert profile.json()["email_notifications"] is False
     assert client.patch("/api/auth/me", headers=headers,
                         json={"role": "admin"}).status_code == 403
 
@@ -71,7 +76,7 @@ def test_requester_cannot_read_other_company_purchase_request_items(client):
     item = client.post("/api/resources/purchase-request-items", headers=owner_headers,
                        json={"purchase_request_id": pr.json()["id"], "name": "Private line"})
     assert item.status_code == 201, item.text
-    outsider = register(client)
-    result = client.get("/api/resources/purchase-request-items", headers=auth(outsider["token"]))
+    requester_token, _ = make_user(client, owner["token"], "isolated-requester@example.com", "requester")
+    result = client.get("/api/resources/purchase-request-items", headers=auth(requester_token))
     assert result.status_code == 200, result.text
     assert result.json()["total"] == 0
