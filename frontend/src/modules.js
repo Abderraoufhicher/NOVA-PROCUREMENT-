@@ -249,6 +249,26 @@ const RESOURCE_ENDPOINTS = {
 };
 export const endpointFor = (resource) => '/resources/' +
   (RESOURCE_ENDPOINTS[resource] || resource).replace(/_/g, '-');
+
+// Domain actions use the backend's canonical workflow routes where available.
+const ACTION_ROUTES = {
+  purchase_requests: {
+    submit_request: (id) => `/purchase-requests/${id}/submit`,
+    archive_request: (id) => `/purchase-requests/${id}/archive`,
+  },
+  purchase_orders: {
+    send_order: (id) => `/purchase-orders/${id}/activate`,
+    confirm_order: (id) => `/purchase-orders/${id}/activate`,
+    cancel_order: (id) => `/purchase-orders/${id}/cancel`,
+    archive_order: (id) => `/purchase-orders/${id}/archive`,
+  },
+  ap_invoices: {
+    pay_invoice: (id) => `/accounts-payable/invoices/${id}/pay`,
+  },
+};
+export const actionEndpointFor = (resource, id, action) =>
+  ACTION_ROUTES[resource]?.[action]?.(id) ||
+  `/${resource.replace(/_/g, '-')}/${id}/${action.replace(/_/g, '-')}`;
 export const GROUPS = [
   { id: 'buying', resources: ['purchase_requests', 'purchase_orders', 'receivings', 'purchase_returns'] },
   { id: 'sourcing', resources: ['tenders', 'bids'] },
