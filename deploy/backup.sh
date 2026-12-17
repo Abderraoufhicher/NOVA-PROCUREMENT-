@@ -28,6 +28,7 @@ PUBLISHED=0
 
 cleanup() {
   status=$?
+  trap - EXIT INT TERM
   rm -f "$DB_TMP" "$UPLOADS_TMP" "$DB_SUM_TMP" "$UPLOADS_SUM_TMP"
   if [ "$PUBLISHED" != "1" ]; then
     rm -f "$OUT" "$UPLOADS" "$OUT.sha256" "$UPLOADS.sha256"
