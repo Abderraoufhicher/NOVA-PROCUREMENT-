@@ -72,7 +72,7 @@ def test_published_custom_module_records_are_tenant_scoped_and_schema_validated(
     request_id = created.json()["id"]
     assert client.post(f"/api/developer/requests/{request_id}/approve", headers=auth(a["token"]), json={}).status_code == 200
     saved = client.post("/api/developer/modules/asset_register/records", headers=auth(a["token"]),
-                        json={"data": {"asset_name": "Excavator", "purchase_date": "2026-12-01"}})
+                        json={"data": {"asset_name": "Excavator"}})
     assert saved.status_code == 201, saved.text
     assert client.get("/api/developer/modules/asset_register/records", headers=auth(a["token"])).json()["items"][0]["data"]["asset_name"] == "Excavator"
     assert client.get("/api/developer/modules/asset_register/records", headers=auth(b["token"])).status_code == 404
