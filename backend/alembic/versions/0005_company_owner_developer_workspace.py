@@ -12,7 +12,7 @@ def upgrade():
     bind = op.get_bind()
     columns = {c["name"] for c in inspect(bind).get_columns("companies")}
     if "owner_user_id" not in columns:
-        op.add_column("companies", sa.Column("owner_user_id", sa.Integer(), nullable=True))
+        op.add_column("companies", sa.Column("owner_user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True))
         op.create_index("ix_companies_owner_user_id", "companies", ["owner_user_id"], unique=False)
     bind.execute(sa.text("""
         UPDATE companies SET owner_user_id = (

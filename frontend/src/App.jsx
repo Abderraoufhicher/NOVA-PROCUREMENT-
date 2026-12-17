@@ -1776,12 +1776,12 @@ const NAV_GROUPS = [
   ['inventory', ['inventory', 'warehouses']],
   ['finance', ['payables', 'analytics']],
   ['projects', ['projects', 'assets']],
-  ['organization', ['documents', 'import', 'settings']],
+  ['organization', ['documents', 'import', 'settings', 'developer']],
 ];
 const VIEW_ICONS = { dashboard: '⌂', tasks: '☑', messages: '💬', 'purchase-requests': '📝',
   'purchase-orders': '🛒', catalogs: '📖', tenders: '⚖', partners: '🤝', contracts: '§',
   inventory: '📦', warehouses: '🏬', payables: '🧾', analytics: '📊', projects: '🏗',
-  assets: '🏭', documents: '🗂', import: '⬆', settings: '⚙' };
+  assets: '🏭', documents: '🗂', import: '⬆', settings: '⚙', developer: '⌘' };
 const SEARCH_RESOURCES = [['purchase_requests', 'purchase-requests'], ['purchase_orders', 'purchase-orders'],
   ['partners', 'partners'], ['tenders', 'tenders'], ['contracts', 'contracts'],
   ['products', 'inventory'], ['ap_invoices', 'payables'], ['projects', 'projects']];
