@@ -16,6 +16,11 @@ jobs:
       - name: Install backend dev dependencies
         working-directory: backend
         run: pip install -r requirements-dev.txt
+      - name: Python dependency security audit
+        working-directory: backend
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
       - name: Backend tests
         working-directory: backend
         run: python -m pytest tests -q
@@ -99,3 +104,12 @@ jobs:
           alembic upgrade head
           python -m pytest tests -q
           alembic upgrade head
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend container
+        run: docker build -t nova-procurement-backend:ci ./backend
+      - name: Build frontend container
+        run: docker build -t nova-procurement-frontend:ci ./frontend
