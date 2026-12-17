@@ -10,7 +10,7 @@ from app import models  # noqa: F401,E402
 config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
-database_url = os.getenv("DATABASE_URL", "sqlite:///./nova_e_invoicing.db")
+database_url = os.getenv("DATABASE_URL", "sqlite:///./nova_procurement.db")
 config.set_main_option("sqlalchemy.url", database_url)
 target_metadata = Base.metadata
 

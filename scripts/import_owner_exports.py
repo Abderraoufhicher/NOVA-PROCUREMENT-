@@ -13,7 +13,7 @@ Usage:
   DATABASE_URL=sqlite:///./nova-procurement.db \
   python scripts/import_owner_exports.py --dir ~/workspace/user/files \
       --company-name "My Company" --company-slug my-company \
-      [--admin-email owner@example.com] [--report import-report.json]
+      --admin-email owner@example.com [--commit] [--report import-report.json]
 """
 import argparse, collections, hashlib, json, os, re, sys
 from datetime import date, datetime
@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 os.environ.setdefault("DATABASE_URL", "sqlite:///./nova-procurement.db")
 
 import openpyxl  # noqa: E402
-from app.db import Base, SessionLocal, engine  # noqa: E402
+from app.db import SessionLocal  # noqa: E402
 from app.models import Company, User, RESOURCE_MODELS  # noqa: E402
 
 REPORT = {"files": {}, "sections": collections.Counter(), "created": collections.Counter(),
@@ -166,26 +166,25 @@ def main():
     ap.add_argument("--company-slug", default="owner-company")
     ap.add_argument("--admin-email", default="")
     ap.add_argument("--report", default="")
+    ap.add_argument("--commit", action="store_true", help="Apply the import. Without this flag, the script performs a rollback-only dry run.")
     args = ap.parse_args()
     src = Path(args.dir).expanduser()
 
-    Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     company = db.query(Company).filter(Company.slug == args.company_slug).first()
     if not company:
-        company = Company(name=args.company_name, slug=args.company_slug,
-                          hosting_mode="self_hosted", currency="AED", country="UAE",
-                          timezone="Asia/Dubai")
-        db.add(company); db.flush()
-    user_id = None
-    if args.admin_email:
-        user = db.query(User).filter(User.email == args.admin_email).first()
-        if not user:
-            user = User(company_id=company.id, email=args.admin_email,
-                        name="Owner", role="admin", status="active")
-            db.add(user); db.flush()
-        user_id = user.id
+        ap.error(f"Company slug {args.company_slug!r} does not exist. Run Alembic migrations and select the existing company; this importer never creates companies.")
+    if not args.admin_email:
+        ap.error("--admin-email is required and must identify an existing company administrator")
+    user = db.query(User).filter(User.email == args.admin_email.strip().lower(),
+                                 User.company_id == company.id,
+                                 User.role.in_(["admin", "full_access"]),
+                                 User.status == "active").first()
+    if not user:
+        ap.error("The supplied admin email must be an existing active Admin/FullAccess member of the selected company")
+    user_id = user.id
     imp = Importer(db, company, user_id)
+    REPORT["mode"] = "commit" if args.commit else "dry_run"
 
     def f(name):
         p = src / name
@@ -579,7 +578,8 @@ def main():
                          "items": line_items, "item_count": len(line_items)})
     REPORT["transfer_items"] = len(rows)
 
-    db.commit()
+    # Preview counts are collected before either commit or rollback.
+    # No production write occurs unless --commit is explicitly supplied.
     # verification counts straight from DB
     verify = {}
     for name, model in RESOURCE_MODELS.items():
@@ -588,6 +588,13 @@ def main():
             verify[name] = n
     REPORT["db_counts"] = verify
     REPORT["company"] = {"id": company.id, "slug": company.slug}
+    if args.commit:
+        db.commit()
+        REPORT["committed"] = True
+    else:
+        db.rollback()
+        REPORT["committed"] = False
+    db.close()
     out = {k: (dict(v) if isinstance(v, collections.Counter) else v)
            for k, v in REPORT.items()}
     text = json.dumps(out, indent=2, default=str)

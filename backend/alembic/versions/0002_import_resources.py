@@ -14,6 +14,5 @@ def upgrade():
     for name in NEW:
         Base.metadata.tables[name].create(bind=bind, checkfirst=True)
 def downgrade():
-    bind = op.get_bind()
-    for name in reversed(NEW):
-        Base.metadata.tables[name].drop(bind=bind, checkfirst=True)
+    # Preserve imported business records; schema rollback is non-destructive.
+    pass

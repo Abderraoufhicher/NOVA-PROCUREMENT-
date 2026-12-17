@@ -13,8 +13,7 @@ const TA = (name, o = {}) => ({ name, type: 'textarea', ...o });
 const CB = (name, o = {}) => ({ name, type: 'checkbox', ...o });
 const ST = (options) => S('status', options);
 
-export const ROLES = ['owner', 'admin', 'procurement_manager', 'buyer', 'approver',
-  'requester', 'warehouse_manager', 'finance', 'auditor', 'viewer'];
+export const ROLES = ['admin', 'full_access', 'access', 'requester', 'approver', 'purchaser', 'auditor'];
 
 // Permission each view needs; '*' = any signed-in user. A user object may carry
 // an explicit permissions[] array (from the API) which wins over role defaults.
@@ -31,24 +30,18 @@ const ALL = Object.values(VIEW_PERMISSIONS).filter((p) => p !== '*')
   .concat(['purchase_requests.approve', 'purchase_orders.create', 'tenders.award',
     'payables.pay', 'settings.write', 'users.write']);
 export const ROLE_PERMISSIONS = {
-  owner: ALL, admin: ALL,
-  procurement_manager: ALL.filter((p) => p !== 'settings.write'),
-  buyer: ['tenders.read', 'tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
+  admin: ALL,
+  full_access: ALL,
+  access: ALL.filter((p) => p !== 'settings.write'),
+  purchaser: ['tenders.read', 'tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
     'inventory.read', 'catalogs.read', 'purchase_requests.read', 'purchase_orders.read',
-    'purchase_orders.create', 'projects.read', 'assets.read', 'warehouses.read',
-    'documents.read', 'import.run'],
+    'purchase_orders.create', 'payables.read', 'payables.pay', 'projects.read', 'assets.read',
+    'warehouses.read', 'documents.read', 'import.run'],
   approver: ['tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
     'purchase_requests.read', 'purchase_requests.approve', 'purchase_orders.read',
     'projects.read', 'documents.read'],
   requester: ['tasks.read', 'catalogs.read', 'purchase_requests.read', 'inventory.read', 'documents.read'],
-  warehouse_manager: ['tasks.read', 'inventory.read', 'catalogs.read', 'purchase_orders.read',
-    'warehouses.read', 'assets.read', 'documents.read'],
-  finance: ['tasks.read', 'partners.read', 'contracts.read', 'analytics.read',
-    'purchase_requests.read', 'purchase_orders.read', 'payables.read', 'payables.pay',
-    'projects.read', 'assets.read', 'documents.read'],
   auditor: ALL.filter((p) => p.endsWith('.read')),
-  viewer: ['tasks.read', 'partners.read', 'contracts.read', 'purchase_requests.read',
-    'purchase_orders.read', 'documents.read'],
 };
 export function can(user, permission) {
   if (!permission || permission === '*') return true;
@@ -58,8 +51,8 @@ export function can(user, permission) {
     return explicit.includes('*') || explicit.includes(permission)
       || explicit.includes(permission.split('.')[0] + '.*');
   }
-  const role = user.role || 'viewer';
-  return (ROLE_PERMISSIONS[role] || ROLE_PERMISSIONS.viewer).includes(permission);
+  const role = user.role || 'requester';
+  return (ROLE_PERMISSIONS[role] || []).includes(permission);
 }
 export const canView = (user, view) => can(user, VIEW_PERMISSIONS[view] || '*');
 
@@ -248,7 +241,14 @@ export const MODULES = {
     ST(['active', 'inactive']), TA('description')] },
 };
 export const RESOURCE_NAMES = Object.keys(MODULES);
-export const endpointFor = (resource) => '/' + resource.replace(/_/g, '-');
+const RESOURCE_ENDPOINTS = {
+  bids: 'tender-bids', partner_evaluations: 'supplier-evaluations',
+  stock_levels: 'stock-items', catalogs: 'supplier-catalogs',
+  ap_invoices: 'supplier-invoices', ap_receipts: 'payments',
+  warehouse_transfers: 'stock-transfers', write_offs: 'stock-writeoffs',
+};
+export const endpointFor = (resource) => '/resources/' +
+  (RESOURCE_ENDPOINTS[resource] || resource).replace(/_/g, '-');
 export const GROUPS = [
   { id: 'buying', resources: ['purchase_requests', 'purchase_orders', 'receivings', 'purchase_returns'] },
   { id: 'sourcing', resources: ['tenders', 'bids'] },

@@ -48,6 +48,9 @@ class User(Base):
     status = Column(String(30), default="active")  # active | pending | disabled
     department_id = Column(Integer, nullable=True)
     branch_id = Column(Integer, nullable=True)
+    phone = Column(String(50), default="")
+    job_title = Column(String(255), default="")
+    profile_settings = Column(Text, default="{}")
     identity_iss = Column(String(512), nullable=True)
     identity_sub = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now)
@@ -81,22 +84,23 @@ RESOURCES = {
     # organization
     "branches": _ACC, "departments": _ACC, "cost_centers": _ACC,
     "ledger_accounts": _ACC, "employees": _ACC,
-    "groups": _ACC, "tags": _REQ, "delivery_addresses": _REQ,
+    "groups": _ACC, "user_groups": _ACC, "roles": [], "tags": _REQ, "delivery_addresses": _REQ,
     "resources": _ACC, "module_field_settings": [],  # admin/full only
     # partners & sourcing
     "partners": _PUR, "partner_contacts": _PUR, "contracts": _PUR,
     "tenders": _PUR, "tender_bids": _PUR, "tender_templates": _PUR,
     "evaluation_criteria": _APP, "supplier_evaluations": _APP,
-    "supplier_catalogs": _PUR, "purchase_catalog": _PUR,
+    "supplier_catalogs": _PUR, "purchase_catalog": _PUR, "catalog_items": _PUR,
     # catalog & projects & assets
     "products": _PUR, "product_groups": _PUR,
     "product_suppliers": _PUR, "product_locations": _PUR,
-    "projects": _ACC, "project_estimates": _ACC, "fixed_assets": _ACC,
+    "projects": _ACC, "project_estimates": _ACC, "project_spends": _ACC, "fixed_assets": _ACC,
     # inventory
     "warehouses": _PUR, "stock_items": _PUR, "stock_transfers": _PUR,
     "stock_writeoffs": _PUR, "inventorizations": _PUR, "price_history": _PUR,
     # collaboration
     "tasks": _REQ + ["approver"], "documents": _REQ + ["approver"],
+    "approvals": _APP, "purchase_request_items": _REQ, "purchase_order_items": _PUR,
     "messages": _REQ + ["approver"], "notifications": _PUR,
     "user_invites": [],  # admin only (dedicated endpoints)
     # domain workflows (also exposed via dedicated endpoints)

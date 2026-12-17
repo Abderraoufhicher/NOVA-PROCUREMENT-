@@ -39,11 +39,11 @@ expiry never locks data (writes stop only after grace).
 ## Auth
 - `POST /api/auth/register` `{email,password,company_name,slug?,hosting_mode:cloud|self_hosted,plan?,currency?,country?,timezone?,settings?}` → 201 `{token,user,company}`
 - `POST /api/auth/login` `{email,password}` → `{token,user,company}`
-- `GET /api/me` (also `/api/auth/me`)
+- `GET|PATCH /api/me` (also `/api/auth/me`), `POST /api/auth/change-password`
 - NOVA Identity OIDC relying party, client `nova-procurement`, PKCE S256:
   `GET /api/auth/sso/config?redirect_uri=` (allowlist-enforced; returns
   authorize URL + verifier/state/nonce), `POST /api/auth/sso/callback`
-  `{code,code_verifier,redirect_uri,nonce}` — RS256 ID/access tokens
+  `{code,code_verifier,redirect_uri,state,nonce}` — RS256 ID/access tokens
   validated against JWKS (iss/aud/exp/nonce/signature). **New SSO users are
   pending with no company and no role — a central account alone grants no
   access**; an Admin assigns company+role via `POST /api/users/{id}/assign`.
@@ -77,7 +77,7 @@ returned as-is (references like `supplier_id`, `department_id`,
 unit_price}]` are normalized with computed `line_total` and
 `total_amount`.
 
-Resources: branches, departments, cost-centers, partners, partner-contacts,
+Resources: branches, departments, cost-centers, partners, partner-contacts, roles, user-groups, approvals, project-spends, purchase-request-items, purchase-order-items, catalog-items,
 contracts, tenders, tender-bids, tender-templates, tasks, products,
 product-groups, purchase-catalog, supplier-catalogs, projects,
 project-estimates, fixed-assets, warehouses, stock-items, stock-transfers,
@@ -150,3 +150,8 @@ integrity-checked). Notifications are records; `POST
 /api/notifications/{id}/send` uses the SMTP adapter — unconfigured SMTP
 reports `email_sent:false, email_status:"unconfigured"`; nothing is
 claimed sent.
+
+
+## Production schema and data safety
+
+The application never runs SQLAlchemy `create_all()` during startup. Apply schema changes with `alembic upgrade head` before starting the service; the backend Docker image runs this migration step. Production startup fails closed unless `JWT_SECRET` and `LICENSE_SIGNING_SECRET` are strong non-default values (at least 32 characters) and `CORS_ORIGINS` is an explicit allowlist. Migration downgrades intentionally do not drop tenant tables or company data. The owner XLSX import script is rollback-only by default; pass `--commit` only after reviewing its report.
