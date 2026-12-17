@@ -13,7 +13,7 @@ Usage:
   DATABASE_URL=sqlite:///./nova-procurement.db \
   python scripts/import_owner_exports.py --dir ~/workspace/user/files \
       --company-name "My Company" --company-slug my-company \
-      [--admin-email owner@example.com] [--report import-report.json]
+      --admin-email owner@example.com [--commit] [--report import-report.json]
 """
 import argparse, collections, hashlib, json, os, re, sys
 from datetime import date, datetime
