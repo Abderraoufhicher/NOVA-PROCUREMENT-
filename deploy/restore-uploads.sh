@@ -33,6 +33,8 @@ case "$MODE" in
     PHASE=1
     rollback() {
       status=$?
+      trap - EXIT HUP INT TERM
+      set +e
       if [ "$PHASE" = "2" ]; then
         for item in "$ROOT"/* "$ROOT"/.[!.]* "$ROOT"/..?*; do
           [ -e "$item" ] || [ -L "$item" ] || continue
