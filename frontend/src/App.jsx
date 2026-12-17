@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, API_BASE, getToken, setToken, extractToken, extractUser, extractCompany, identityLaunchUrl } from './api.js';
 import { translate, LOCALES, LOCALE_NAMES, DEFAULT_LOCALE } from './i18n.js';
-import { MODULES, GROUPS, VIEWS, VIEW_TABS, REPORT_NAMES, IMPORT_KINDS, ROLES, endpointFor, can, canView } from './modules.js';
+import { MODULES, GROUPS, VIEWS, VIEW_TABS, REPORT_NAMES, IMPORT_KINDS, ROLES, endpointFor, actionEndpointFor, can, canView } from './modules.js';
 import { fmtMoney, fmtNumber, fmtPercent, fmtDate, countBy, sumBy, sumGrouped, cartTotals, lineTotal,
   budgetUsage, comparePeriods, periodSplit, agingBuckets, rankBids, bidScore, isExpiringSoon,
   isExpired, isLowStock, toCsv, parseCsv, round2 } from './utils.js';
@@ -102,16 +102,14 @@ async function crud(method, resource, { id, body, params } = {}) {
 const listResource = async (resource, params) => fromApiResourceRows(resource,
   normalizeList(await crud('GET', resource, { params })));
 // Domain action: POST /api/<resource>/<id>/<action>; fall back to a status PATCH.
-const ACTION_STATUS = { approve: 'approved', reject: 'rejected', submit_request: 'submitted',
-  archive_request: 'archived', send_order: 'sent', confirm_order: 'confirmed', cancel_order: 'cancelled',
-  archive_order: 'archived', publish: 'published', close: 'closed', award: 'awarded',
-  award_bid: 'awarded', reject_bid: 'rejected', evaluate: 'under_review', complete_task: 'completed',
-  activate_contract: 'active', terminate_contract: 'terminated', approve_invoice: 'approved',
-  pay_invoice: 'paid', ship_transfer: 'in_transit', receive_transfer: 'received',
+const ACTION_STATUS = { approve: 'approved', reject: 'rejected', publish: 'published',
+  close: 'closed', award: 'awarded', award_bid: 'awarded', reject_bid: 'rejected',
+  evaluate: 'under_review', complete_task: 'completed', activate_contract: 'active',
+  terminate_contract: 'terminated', approve_invoice: 'approved',
+  ship_transfer: 'in_transit', receive_transfer: 'received',
   approve_write_off: 'approved', complete_count: 'completed' };
 async function domainAction(resource, id, action, body = {}) {
-  const kebab = action.replace(/_/g, '-');
-  try { return await api.post(`/${resource.replace(/_/g, '-')}/${id}/${kebab}`, body); }
+  try { return await api.post(actionEndpointFor(resource, id, action), body); }
   catch (e) {
     if (is404(e) && ACTION_STATUS[action]) {
       return crud('PATCH', resource, { id, body: { status: ACTION_STATUS[action], ...body } });
@@ -1826,13 +1824,17 @@ function GlobalSearch() {
   );
 }
 function NotificationsBell() {
-  const { t, locale } = useCtx();
+  const { t, locale, toast } = useCtx();
   const [open, setOpen] = useState(false);
   const { rows, reload } = useResource('notifications');
   const unread = rows.filter((n) => n.status === 'unread').length;
   const markAll = async () => {
-    await api.post('/notifications/mark-all-read', {});
-    reload();
+    try {
+      await api.post('/notifications/mark-all-read', {});
+      reload();
+    } catch (error) {
+      toast(errText(t, error), 'error');
+    }
   };
   return (
     <div className="bell-wrap">
