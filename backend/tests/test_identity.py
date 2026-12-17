@@ -110,7 +110,7 @@ def test_sso_callback_pending_user_then_assign(client, idp_env, monkeypatch):
     # second SSO login maps by (iss, sub) to the same assigned user
     r2 = client.post("/api/auth/sso/callback",
                      json={"code": "code-2", "code_verifier": "v", "redirect_uri": REDIRECT,
-                           "nonce": "nonce-1"})
+                           "nonce": "nonce-1", "state": "state-1"})
     assert r2.json()["pending"] is False
     assert r2.json()["user"]["id"] == uid
 
@@ -120,11 +120,11 @@ def test_sso_callback_rejects_bad_redirect_and_token(client, idp_env, monkeypatc
                             "id_token": make_token(aud="nova-people")})
     r = client.post("/api/auth/sso/callback",
                     json={"code": "c", "code_verifier": "v",
-                          "redirect_uri": "https://evil.example.test/cb", "nonce": "nonce-1"})
+                          "redirect_uri": "https://evil.example.test/cb", "nonce": "nonce-1", "state": "state-1"})
     assert r.status_code == 400
     r = client.post("/api/auth/sso/callback",
                     json={"code": "c", "code_verifier": "v", "redirect_uri": REDIRECT,
-                          "nonce": "nonce-1"})
+                          "nonce": "nonce-1", "state": "state-1"})
     assert r.status_code == 401  # wrong audience
 
 def test_identity_down_503_local_sessions_survive(client, idp_env, monkeypatch):
@@ -134,7 +134,7 @@ def test_identity_down_503_local_sessions_survive(client, idp_env, monkeypatch):
     monkeypatch.setattr(idp, "exchange_code", boom)
     r = client.post("/api/auth/sso/callback",
                     json={"code": "c", "code_verifier": "v", "redirect_uri": REDIRECT,
-                          "nonce": "nonce-1"})
+                          "nonce": "nonce-1", "state": "state-1"})
     assert r.status_code == 503
     # existing local session + local login keep working during the outage
     assert client.get("/api/me", headers=auth(owner["token"])).status_code == 200
