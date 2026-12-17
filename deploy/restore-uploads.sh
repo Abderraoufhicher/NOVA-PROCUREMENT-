@@ -59,8 +59,8 @@ case "$MODE" in
       mv -- "$item" "$ROOT"/
     done
     PHASE=0
-    rm -rf "$STAGE" "$OLD"
     trap - EXIT HUP INT TERM
+    rm -rf "$STAGE" "$OLD" || echo "[restore] WARNING: restored uploads but could not remove rollback staging directories" >&2
     ;;
   *)
     echo "unknown mode: $MODE" >&2
