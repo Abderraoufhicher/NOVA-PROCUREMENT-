@@ -13,8 +13,7 @@ const TA = (name, o = {}) => ({ name, type: 'textarea', ...o });
 const CB = (name, o = {}) => ({ name, type: 'checkbox', ...o });
 const ST = (options) => S('status', options);
 
-export const ROLES = ['owner', 'admin', 'procurement_manager', 'buyer', 'approver',
-  'requester', 'warehouse_manager', 'finance', 'auditor', 'viewer'];
+export const ROLES = ['admin', 'full_access', 'access', 'requester', 'approver', 'purchaser', 'auditor'];
 
 // Permission each view needs; '*' = any signed-in user. A user object may carry
 // an explicit permissions[] array (from the API) which wins over role defaults.
@@ -248,7 +247,14 @@ export const MODULES = {
     ST(['active', 'inactive']), TA('description')] },
 };
 export const RESOURCE_NAMES = Object.keys(MODULES);
-export const endpointFor = (resource) => '/' + resource.replace(/_/g, '-');
+const RESOURCE_ENDPOINTS = {
+  bids: 'tender-bids', partner_evaluations: 'supplier-evaluations',
+  stock_levels: 'stock-items', catalogs: 'supplier-catalogs', catalog_items: 'purchase-catalog',
+  ap_invoices: 'supplier-invoices', ap_receipts: 'payments',
+  warehouse_transfers: 'stock-transfers', write_offs: 'stock-writeoffs', user_groups: 'groups',
+};
+export const endpointFor = (resource) => '/resources/' +
+  (RESOURCE_ENDPOINTS[resource] || resource).replace(/_/g, '-');
 export const GROUPS = [
   { id: 'buying', resources: ['purchase_requests', 'purchase_orders', 'receivings', 'purchase_returns'] },
   { id: 'sourcing', resources: ['tenders', 'bids'] },
