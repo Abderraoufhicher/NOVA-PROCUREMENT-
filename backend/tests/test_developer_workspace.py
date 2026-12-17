@@ -79,3 +79,19 @@ def test_published_custom_module_records_are_tenant_scoped_and_schema_validated(
     bad = client.post("/api/developer/modules/asset_register/records", headers=auth(a["token"]),
                       json={"data": {"asset_name": 12}})
     assert bad.status_code == 422
+
+def test_company_owner_account_cannot_be_demoted_disabled_or_deleted(client):
+    company = register(client)
+    admin_token, _ = make_user(client, company["token"], "second-admin@example.com", "admin")
+    owner_id = company["user"]["id"]
+    demote = client.patch(f"/api/users/{owner_id}", headers=auth(admin_token), json={"role": "requester"})
+    disable = client.patch(f"/api/users/{owner_id}", headers=auth(admin_token), json={"status": "disabled"})
+    delete = client.delete(f"/api/users/{owner_id}", headers=auth(admin_token))
+    assert demote.status_code == 403
+    assert disable.status_code == 403
+    assert delete.status_code == 403
+    self_disable = client.patch(f"/api/users/{owner_id}", headers=auth(company["token"]), json={"status": "disabled"})
+    assert self_disable.status_code == 403
+    me = client.get("/api/me", headers=auth(company["token"])).json()
+    assert me["status"] == "active"
+    assert me["company"]["owner_user_id"] == owner_id
