@@ -4,17 +4,30 @@ def env(name, default=""):
     return os.getenv(name, default)
 
 DATABASE_URL = env("DATABASE_URL", "sqlite:///./nova_procurement.db")
-JWT_SECRET = env("JWT_SECRET", "dev-only-change-me")
+JWT_SECRET = env("JWT_SECRET", "dev-only-change-me" if env("APP_ENV", "development").lower() not in ("production", "prod") else "")
 JWT_EXPIRE_MINUTES = int(env("JWT_EXPIRE_MINUTES", "10080"))
-CORS_ORIGINS = [o.strip() for o in env("CORS_ORIGINS", "*").split(",") if o.strip()]
+CORS_ORIGINS = [o.strip() for o in env("CORS_ORIGINS", "*" if env("APP_ENV", "development").lower() not in ("production", "prod") else "").split(",") if o.strip()]
 APP_ENV = env("APP_ENV", "development")
 AUTH_RATE_LIMIT = int(env("AUTH_RATE_LIMIT", "30"))  # per minute per ip+identifier
 MAX_UPLOAD_BYTES = int(env("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
-LICENSE_SIGNING_SECRET = env("LICENSE_SIGNING_SECRET", "dev-license-secret")
+LICENSE_SIGNING_SECRET = env("LICENSE_SIGNING_SECRET", "dev-license-secret" if env("APP_ENV", "development").lower() not in ("production", "prod") else "")
 LICENSE_GRACE_DAYS = int(env("LICENSE_GRACE_DAYS", "14"))
 SMTP_HOST = env("SMTP_HOST", "")
 SMTP_PORT = int(env("SMTP_PORT", "587"))
 SMTP_FROM = env("SMTP_FROM", "")
+
+
+def validate_production_config():
+    """Fail closed before serving production traffic when secrets/origins are unsafe."""
+    if APP_ENV.lower() not in ("production", "prod"):
+        return
+    for name, value in (("JWT_SECRET", JWT_SECRET), ("LICENSE_SIGNING_SECRET", LICENSE_SIGNING_SECRET)):
+        if not value or len(value) < 32 or value.startswith("dev-"):
+            raise RuntimeError(f"{name} must be a unique high-entropy secret (at least 32 characters) in production")
+    if not CORS_ORIGINS or "*" in CORS_ORIGINS:
+        raise RuntimeError("CORS_ORIGINS must contain explicit trusted origins in production")
+    if any(not (origin.startswith("https://") or origin.startswith("http://")) for origin in CORS_ORIGINS):
+        raise RuntimeError("Every production CORS_ORIGINS entry must be an absolute HTTP(S) origin")
 
 # Canonical roles. Display names: Admin / FullAccess / Access / Requester /
 # Approver / Purchaser / Auditor. Aliases (any case, spaces/hyphens) are
