@@ -80,3 +80,6 @@ def test_requester_cannot_read_other_company_purchase_request_items(client):
     result = client.get("/api/resources/purchase-request-items", headers=auth(requester_token))
     assert result.status_code == 200, result.text
     assert result.json()["total"] == 0
+    denied = client.post("/api/resources/purchase-request-items", headers=auth(requester_token),
+                         json={"purchase_request_id": pr.json()["id"], "name": "Unauthorized line"})
+    assert denied.status_code == 422
