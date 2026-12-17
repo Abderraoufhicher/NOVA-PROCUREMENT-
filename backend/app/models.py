@@ -48,6 +48,9 @@ class User(Base):
     status = Column(String(30), default="active")  # active | pending | disabled
     department_id = Column(Integer, nullable=True)
     branch_id = Column(Integer, nullable=True)
+    phone = Column(String(50), default="")
+    job_title = Column(String(255), default="")
+    profile_settings = Column(Text, default="{}")
     identity_iss = Column(String(512), nullable=True)
     identity_sub = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=now)
