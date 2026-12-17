@@ -38,16 +38,69 @@ const qs = (params = {}) => {
   for (const [k, v] of Object.entries(params)) if (v !== '' && v != null) p.set(k, v);
   const s = p.toString(); return s ? `?${s}` : '';
 };
+// Normalize UI resource fields to the backend's canonical domain schema.
+function toApiResourcePayload(resource, body) {
+  if (!body || typeof body !== 'object') return body;
+  const p = { ...body };
+  if (resource === 'stock_levels') {
+    if (p.quantity_on_hand != null) p.quantity = p.quantity_on_hand;
+    if (p.min_level != null) p.min_quantity = p.min_level;
+    if (p.max_level != null) p.max_quantity = p.max_level;
+    delete p.quantity_on_hand; delete p.quantity_available; delete p.min_level; delete p.max_level;
+  }
+  if (resource === 'bids' || resource === 'partner_evaluations') {
+    if (p.partner_id != null) p.supplier_id = p.supplier_id ?? p.partner_id;
+  }
+  if (resource === 'catalogs') {
+    if (p.partner_id != null) p.supplier_id = p.supplier_id ?? p.partner_id;
+  }
+  if (resource === 'purchase_orders' || resource === 'purchase_returns' || resource === 'ap_invoices') {
+    if (p.partner_id != null) p.supplier_id = p.supplier_id ?? p.partner_id;
+  }
+  if (resource === 'ap_invoices') {
+    p.name = p.name || p.invoice_number || '';
+    p.code = p.code || p.invoice_number || '';
+    p.invoice_date = p.invoice_date || p.issue_date;
+    if (p.total_amount == null && (p.subtotal != null || p.tax_amount != null))
+      p.total_amount = Number(p.subtotal || 0) + Number(p.tax_amount || 0);
+    delete p.invoice_number; delete p.issue_date; delete p.subtotal; delete p.tax_amount;
+  }
+  if (resource === 'ap_receipts') {
+    p.invoice_id = p.invoice_id ?? p.ap_invoice_id;
+    p.name = p.name || p.reference || '';
+    p.code = p.code || p.reference || '';
+    p.date = p.date || p.payment_date;
+    delete p.ap_invoice_id; delete p.reference; delete p.payment_date;
+  }
+  return p;
+}
+function fromApiResourceRows(resource, rows) {
+  if (resource === 'stock_levels') return rows.map((r) => ({ ...r,
+    quantity_on_hand: r.quantity ?? 0,
+    quantity_available: Math.max(0, Number(r.quantity || 0) - Number(r.quantity_reserved || 0)),
+    min_level: r.min_quantity ?? r.min_level ?? 0, max_level: r.max_quantity ?? r.max_level ?? 0,
+  }));
+  if (resource === 'ap_invoices') return rows.map((r) => ({ ...r,
+    invoice_number: r.code || r.invoice_number || r.name,
+    partner_id: r.supplier_id ?? r.partner_id, issue_date: r.invoice_date || r.issue_date,
+  }));
+  if (resource === 'ap_receipts') return rows.map((r) => ({ ...r,
+    reference: r.code || r.reference || r.name, ap_invoice_id: r.invoice_id ?? r.ap_invoice_id,
+    payment_date: r.date || r.payment_date,
+  }));
+  return rows;
+}
 // Generic CRUD is served by the backend's canonical /resources router.
 async function crud(method, resource, { id, body, params } = {}) {
   const path = `${endpointFor(resource)}${id != null ? `/${id}` : ''}${method === 'GET' ? qs(params) : ''}`;
   if (method === 'GET') return api.get(path);
-  if (method === 'POST') return api.post(path, body);
-  if (method === 'PATCH') return api.patch(path, body);
+  if (method === 'POST') return api.post(path, toApiResourcePayload(resource, body));
+  if (method === 'PATCH') return api.patch(path, toApiResourcePayload(resource, body));
   if (method === 'DELETE') return api.del(path);
   throw new Error(`Unsupported CRUD method: ${method}`);
 }
-const listResource = async (resource, params) => normalizeList(await crud('GET', resource, { params }));
+const listResource = async (resource, params) => fromApiResourceRows(resource,
+  normalizeList(await crud('GET', resource, { params })));
 // Domain action: POST /api/<resource>/<id>/<action>; fall back to a status PATCH.
 const ACTION_STATUS = { approve: 'approved', reject: 'rejected', submit_request: 'submitted',
   archive_request: 'archived', send_order: 'sent', confirm_order: 'confirmed', cancel_order: 'cancelled',
