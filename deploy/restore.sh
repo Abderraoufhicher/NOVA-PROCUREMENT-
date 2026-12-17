@@ -40,8 +40,16 @@ if [ "$RESTORE_UPLOADS" = "1" ]; then
   case "$FIRST_ENTRY" in
     uploads|uploads/*) STRIP_COMPONENTS=1 ;;
   esac
+  # Reject absolute paths and parent traversal before any extraction.
+  while IFS= read -r ENTRY; do
+    case "$ENTRY" in
+      /*) echo "Unsafe absolute path in uploads archive: $ENTRY" >&2; exit 1 ;;
+    esac
+    case "/$ENTRY/" in
+      */../*) echo "Unsafe parent traversal in uploads archive: $ENTRY" >&2; exit 1 ;;
+    esac
+  done < <(tar -tzf "$UPLOADS")
 fi
-
 if [ -f .env ]; then set -a; # shellcheck disable=SC1091
   . ./.env
   set +a
@@ -62,16 +70,54 @@ echo "[restore] restoring database into '$DB'"
 gunzip -c "$FILE" | docker compose exec -T db psql -U "$USER_NAME" -d "$DB" -v ON_ERROR_STOP=1
 
 if [ "$RESTORE_UPLOADS" = "1" ]; then
-  echo "[restore] replacing uploads volume contents"
-  if [ "$STRIP_COMPONENTS" = "1" ]; then
-    docker compose run --rm -T --no-deps \
-      -v "$(cd "$(dirname "$UPLOADS")" && pwd):/backup:ro" \
-      --entrypoint sh backend -c "find /app/uploads -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xzf '/backup/$(basename "$UPLOADS")' -C /app/uploads --no-same-owner --strip-components=1"
-  else
-    docker compose run --rm -T --no-deps \
-      -v "$(cd "$(dirname "$UPLOADS")" && pwd):/backup:ro" \
-      --entrypoint sh backend -c "find /app/uploads -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xzf '/backup/$(basename "$UPLOADS")' -C /app/uploads --no-same-owner"
-  fi
+  echo "[restore] staging and validating uploads before replacing current files"
+  STRIP_ARGS=()
+  [ "$STRIP_COMPONENTS" = "1" ] && STRIP_ARGS+=(--strip-components=1)
+  docker compose run --rm -T --no-deps \
+    -v "$(cd "$(dirname "$UPLOADS")" && pwd):/backup:ro" \
+    --entrypoint sh backend -c '
+      set -eu
+      ARCHIVE="/backup/'"$(basename "$UPLOADS")"'"
+      ROOT=/app/uploads
+      STAGE="$ROOT/.nova-restore-stage"
+      OLD="$ROOT/.nova-restore-old"
+      SWAPPING=0
+      rollback_uploads() {
+        status=$?
+        if [ "$SWAPPING" = "1" ]; then
+          echo "[restore] upload replacement failed; rolling back previous files" >&2
+          for item in "$ROOT"/* "$ROOT"/.[!.]* "$ROOT"/..?*; do
+            [ -e "$item" ] || [ -L "$item" ] || continue
+            case "$item" in "$STAGE"|"$OLD") continue ;; esac
+            rm -rf -- "$item"
+          done
+          for item in "$OLD"/* "$OLD"/.[!.]* "$OLD"/..?*; do
+            [ -e "$item" ] || [ -L "$item" ] || continue
+            mv -- "$item" "$ROOT"/
+          done
+        fi
+        rm -rf -- "$STAGE" "$OLD"
+        exit "$status"
+      }
+      rm -rf -- "$STAGE" "$OLD"
+      mkdir -p "$STAGE" "$OLD"
+      trap rollback_uploads EXIT
+      tar -xzf "$ARCHIVE" -C "$STAGE" --no-same-owner --no-same-permissions '"$( [ "$STRIP_COMPONENTS" = "1" ] && printf '%s' '--strip-components=1' )"'
+      # Keep the previous tree until every staged entry has been moved successfully.
+      for item in "$ROOT"/* "$ROOT"/.[!.]* "$ROOT"/..?*; do
+        [ -e "$item" ] || [ -L "$item" ] || continue
+        case "$item" in "$STAGE"|"$OLD") continue ;; esac
+        mv -- "$item" "$OLD"/
+      done
+      SWAPPING=1
+      for item in "$STAGE"/* "$STAGE"/.[!.]* "$STAGE"/..?*; do
+        [ -e "$item" ] || [ -L "$item" ] || continue
+        mv -- "$item" "$ROOT"/
+      done
+      SWAPPING=0
+      rm -rf -- "$STAGE" "$OLD"
+      trap - EXIT
+    '
 fi
 
 echo "[restore] starting stack"
