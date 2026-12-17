@@ -243,7 +243,7 @@ export const MODULES = {
 export const RESOURCE_NAMES = Object.keys(MODULES);
 const RESOURCE_ENDPOINTS = {
   bids: 'tender-bids', partner_evaluations: 'supplier-evaluations',
-  stock_levels: 'stock-items', catalogs: 'supplier-catalogs', catalog_items: 'purchase-catalog',
+  stock_levels: 'stock-items', catalogs: 'supplier-catalogs',
   ap_invoices: 'supplier-invoices', ap_receipts: 'payments',
   warehouse_transfers: 'stock-transfers', write_offs: 'stock-writeoffs',
 };
