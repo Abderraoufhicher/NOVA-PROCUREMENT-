@@ -1653,7 +1653,7 @@ function ProfileSettings() {
   const [form, setForm] = useState({ name: user?.name || '', email: user?.email || '',
     phone: user?.phone || '', job_title: user?.job_title || '' });
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
-  const [emailNotif, setEmailNotif] = useState(true);
+  const [emailNotif, setEmailNotif] = useState(user?.email_notifications ?? true);
   const [error, setError] = useState(null);
   const save = async (e) => {
     e.preventDefault(); setError(null);
