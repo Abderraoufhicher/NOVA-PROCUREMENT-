@@ -195,9 +195,17 @@ def require_write(user, resource):
     if not can_write(user, resource):
         raise HTTPException(403, f"Role {ROLE_LABELS.get(user.role, user.role)} cannot write {resource}")
 
-def visible(user, resource, obj):
-    """Requester row-level scope on top of tenant scope."""
-    if user.role == "requester" and resource in REQUESTER_OWNED:
+def visible(user, resource, obj, db=None):
+    """Requester row-level scope on top of tenant scope, including PR line items."""
+    if user.role != "requester":
+        return True
+    if resource == "purchase_request_items":
+        parent = db.query(RESOURCE_MODELS["purchase_requests"]).filter(
+            RESOURCE_MODELS["purchase_requests"].company_id == user.company_id,
+            RESOURCE_MODELS["purchase_requests"].id == obj.parent_id).first() if db else None
+        return bool(parent and (parent.created_by == user.id or parent.assigned_user_id == user.id
+                                or data_of(parent).get("requester_id") == user.id))
+    if resource in REQUESTER_OWNED:
         d = data_of(obj)
         return (obj.created_by == user.id or obj.assigned_user_id == user.id or
                 d.get("requester_id") == user.id)
@@ -208,14 +216,14 @@ def get_obj(db, user, resource, rid, check_read=True):
         require_read(user, resource)
     model = RESOURCE_MODELS[resource]
     obj = (db.query(model).filter(model.company_id == user.company_id, model.id == rid).first())
-    if not obj or not visible(user, resource, obj):
+    if not obj or not visible(user, resource, obj, db):
         raise HTTPException(404, f"{resource[:-1].replace('_', ' ')} not found")
     return obj
 
 def all_objs(db, user, resource):
     model = RESOURCE_MODELS[resource]
     rows = db.query(model).filter(model.company_id == user.company_id).all()
-    return [r for r in rows if visible(user, resource, r)]
+    return [r for r in rows if visible(user, resource, r, db)]
 
 def find_tenant(db, user, resource, rid):
     if not rid:
